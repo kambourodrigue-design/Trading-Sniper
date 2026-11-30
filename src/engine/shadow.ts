@@ -52,6 +52,7 @@ export async function runShadowEngine(env: Env, opts: { force?: boolean; symbol?
         newsBlocked: news !== null,
         marketOpen: isMarketOpen(s,now),
         hasOpen: (open?.n ?? 0)>0,
+        macroText,
       });
       const fundamental = setup.passed
         ? assessFundamentals(s.symbol, setup.dir, macroText)

@@ -45,6 +45,20 @@ function meanRange(candles: Candle[]): number {
   return candles.length ? candles.reduce((sum, x) => sum + x.h - x.l, 0) / candles.length : 0;
 }
 
+// Compte des contacts séparés dans le temps, pas chaque bougie d'un même cluster.
+// Cela évite qu'une résistance/support touché plusieurs fois de suite soit pris
+// à tort pour plusieurs tests indépendants.
+function countDistinctTouches(candles: Candle[], level: number, tolerance: number, side: "high" | "low", minGap = 3): number {
+  let count = 0, lastIndex = -minGap - 1;
+  for (let i = 0; i < candles.length; i++) {
+    const value = side === "high" ? candles[i].h : candles[i].l;
+    if (Math.abs(value - level) > tolerance || i - lastIndex <= minGap) continue;
+    count++;
+    lastIndex = i;
+  }
+  return count;
+}
+
 function classifyRange(h1: Candle[]): RangeBounds | null {
   // Les bornes sont calculées sur les 24 bougies H1 précédentes, sans la dernière
   // bougie qui sert séparément à confirmer une éventuelle cassure.
@@ -60,8 +74,8 @@ function classifyRange(h1: Candle[]): RangeBounds | null {
   if (!(widthAtr >= 2.0 && widthAtr <= 8.5)) return null;
 
   const tolerance = Math.max(a * 0.28, width * 0.035);
-  const highTouches = sample.filter(x => Math.abs(x.h - high) <= tolerance).length;
-  const lowTouches = sample.filter(x => Math.abs(x.l - low) <= tolerance).length;
+  const highTouches = countDistinctTouches(sample, high, tolerance, "high");
+  const lowTouches = countDistinctTouches(sample, low, tolerance, "low");
   if (highTouches < 2 || lowTouches < 2) return null;
 
   const firstMean = sample.slice(0, 8).reduce((sum, x) => sum + x.c, 0) / 8;
@@ -96,8 +110,8 @@ export function rangeRegimeDiagnostic(h1: Candle[]): string {
   const widthAtr = (high - low) / a;
   if (widthAtr < 2.0 || widthAtr > 8.5) return `largeur hors plage (${widthAtr.toFixed(2)} ATR ; attendu 2,0–8,5)`;
   const tolerance = Math.max(a * 0.28, (high - low) * 0.035);
-  const highTouches = sample.filter(x => Math.abs(x.h - high) <= tolerance).length;
-  const lowTouches = sample.filter(x => Math.abs(x.l - low) <= tolerance).length;
+  const highTouches = countDistinctTouches(sample, high, tolerance, "high");
+  const lowTouches = countDistinctTouches(sample, low, tolerance, "low");
   if (highTouches < 2 || lowTouches < 2) return `tests des bornes insuffisants (résistance ${highTouches}/2 ; support ${lowTouches}/2)`;
   const firstMean = sample.slice(0, 8).reduce((sum, x) => sum + x.c, 0) / 8;
   const lastMean = sample.slice(-8).reduce((sum, x) => sum + x.c, 0) / 8;

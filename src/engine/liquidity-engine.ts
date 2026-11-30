@@ -1,7 +1,8 @@
 import type { Candle, Dir, Pivot } from "./types";
 import type { SymbolCfg } from "./config";
 import { V2_MIN_SCORE } from "./config";
-import { getAsianRange, getKillzone, sweptAsianRange } from "./ictcrt";
+import { detectCRT, getAsianRange, getKillzone, sweptAsianRange } from "./ictcrt";
+import { assessFundamentals } from "./fundamental-engine";
 import { detectRangeSetup, rangeRegimeDiagnostic } from "./range-engine";
 
 export interface LiquiditySetup {
@@ -221,6 +222,65 @@ export function detectTrendContinuation(
   return { dir, score: Math.min(100, score), entry: price, sl: round(rawSl), tps, strategy, reasons, passed, rejection: rejection || "Continuation validée." };
 }
 
+/**
+ * Candle Range Theory indépendante : sweep d'une bougie de référence puis clôture
+ * de réintégration. Le setup est soumis aux mêmes exigences de risque, d'espace et
+ * de contexte que les autres familles ; CRT n'est jamais un simple signal de mèche.
+ */
+function detectCRTSetup(
+  m15: Candle[], h1: Candle[], h4: Candle[], d1: Candle[], now: number,
+  context: { newsBlocked: boolean; marketOpen: boolean }
+): LiquiditySetup | null {
+  if (m15.length < 25 || h1.length < 20) return null;
+  const price = m15[m15.length - 1].c;
+  const a15 = atr(m15);
+  const crt = detectCRT(m15, 8, 3);
+  if (!crt || !(a15 > 0) || !(price > 0)) return null;
+  const dir = crt.dir;
+  const bias = htfBias(h4, d1);
+  const reasons = [`CRT confirmé : sweep puis réintégration de la bougie de référence (${crt.barsAgo} bougie(s) avant la clôture actuelle)`,
+    `Range de référence ${fmt(crt.low, price)}–${fmt(crt.high, price)} ; extrême balayé ${fmt(crt.sweepExtreme, price)}`];
+  let score = 35;
+  if (bias === dir) { score += 15; reasons.push(`Biais H4/D1 aligné ${dir} (+15)`); }
+  else if (bias === "NEUTRAL") { score += 7; reasons.push("Biais H4/D1 neutre : CRT évalué comme retournement (+7)"); }
+  else reasons.push(`Biais H4/D1 opposé (${bias})`);
+
+  const last = m15[m15.length - 1];
+  const candleRange = last.h - last.l;
+  const body = Math.abs(last.c - last.o);
+  const reclaim = candleRange > 0 && body >= 0.20 * a15 &&
+    (dir === "BUY" ? last.c > last.o : last.c < last.o);
+  if (reclaim) { score += 10; reasons.push("Clôture M15 de réintégration confirmée (+10)"); }
+  const kz = getKillzone(now);
+  if (kz.active) { score += 5; reasons.push(`Kill Zone ${kz.name} (+5)`); }
+  if (!context.newsBlocked) { score += 5; reasons.push("Aucune fenêtre de news bloquante (+5)"); }
+  if (context.marketOpen) { score += 5; reasons.push("Marché ouvert (+5)"); }
+
+  const buffer = Math.max(0.25 * a15, 0.05 * atr(h1));
+  const sl = dir === "BUY" ? crt.sweepExtreme - buffer : crt.sweepExtreme + buffer;
+  const risk = Math.abs(price - sl);
+  const riskAtr = risk / a15;
+  if (!(risk > 0) || riskAtr < 0.40 || riskAtr > 2.50 || !Number.isFinite(riskAtr)) {
+    return { dir, score, entry: price, sl, tps: [0, 0, 0], strategy: "ICT CRT Sweep + Reclaim", reasons,
+      passed: false, rejection: `CRT : distance SL invalide (${Number.isFinite(riskAtr) ? riskAtr.toFixed(2) : "non calculable"} ATR M15)` };
+  }
+  const obstacles = [...pivots(m15, 2), ...pivots(h1, 3)].filter(p => dir === "BUY" ? p.isHigh && p.price > price : !p.isHigh && p.price < price).map(p => p.price);
+  const nearest = obstacles.length ? (dir === "BUY" ? Math.min(...obstacles) : Math.max(...obstacles)) : null;
+  const roomR = nearest === null ? Infinity : Math.abs(nearest - price) / risk;
+  if (roomR >= 5.5) reasons.push(`Espace structurel disponible ${roomR === Infinity ? "sans obstacle proche" : `${roomR.toFixed(1)}R`} (+5)`);
+  else reasons.push(`Obstacle structurel trop proche : ${roomR.toFixed(1)}R`);
+  if (roomR >= 5.5) score += 5;
+  const sg = dir === "BUY" ? 1 : -1;
+  const round = (v: number) => Number(v.toFixed(Math.abs(price) >= 1000 ? 2 : Math.abs(price) >= 10 ? 3 : 5));
+  const tps: [number, number, number | null] = [round(price + sg * risk * 2), round(price + sg * risk * 5), roomR >= 8.8 ? round(price + sg * risk * 8) : null];
+  const gates = [score >= V2_MIN_SCORE, roomR >= 5.5, !context.newsBlocked, context.marketOpen, bias !== (dir === "BUY" ? "SELL" : "BUY"), reclaim];
+  const rejection = [score < V2_MIN_SCORE ? `score ${score}/100 inférieur à ${V2_MIN_SCORE}` : "", roomR < 5.5 ? "espace insuffisant pour TP2 ≥ 5R" : "",
+    context.newsBlocked ? "news bloquante" : "", !context.marketOpen ? "marché fermé" : "", bias === (dir === "BUY" ? "SELL" : "BUY") ? "biais HTF opposé" : "", !reclaim ? "réintégration M15 non confirmée" : ""].filter(Boolean).join(" ; ");
+  reasons.push(`SL derrière l'extrême CRT avec buffer ${buffer.toFixed(5)} ; risque ${riskAtr.toFixed(2)} ATR M15`);
+  return { dir, score: Math.min(100, score), entry: price, sl: round(sl), tps, strategy: "ICT CRT Sweep + Reclaim", reasons,
+    passed: gates.every(Boolean), rejection: rejection || "CRT validé : sweep, réintégration et espace structurel conformes." };
+}
+
 export function detectLiquiditySetup(
   cfg: SymbolCfg,
   m15: Candle[],
@@ -228,7 +288,7 @@ export function detectLiquiditySetup(
   h4: Candle[],
   d1: Candle[],
   now: number,
-  context: { newsBlocked: boolean; marketOpen: boolean; hasOpen: boolean }
+  context: { newsBlocked: boolean; marketOpen: boolean; hasOpen: boolean; macroText?: string }
 ): LiquiditySetup {
   const price = m15[m15.length - 1]?.c ?? h1[h1.length - 1]?.c ?? 0;
   const fail = (dir: Dir, score: number, reasons: string[], rejection: string): LiquiditySetup => ({
@@ -256,12 +316,25 @@ export function detectLiquiditySetup(
   if (continuation?.passed) independentCandidates.push(continuation);
   else if (continuation) independentDiagnostics.push(`Continuation : ${continuation.rejection}`);
 
+  // CRT est une famille autonome : elle peut fournir un candidat sans exiger le
+  // sweep de pivot/MSS propre à la famille ICT Liquidity Sweep.
+  const crtSetup = detectCRTSetup(m15, h1, h4, d1, now, context);
+  if (crtSetup?.passed) independentCandidates.push(crtSetup);
+  else if (crtSetup) independentDiagnostics.push(`CRT : ${crtSetup.rejection}`);
+
   const bias = htfBias(h4, d1);
   const p15 = pivots(m15, 2);
   const sweep = latestSweep(m15, p15, a15);
+  const rankCandidates = (items: LiquiditySetup[]) => items.slice().sort((a, b) => {
+    const assess = (candidate: LiquiditySetup) => {
+      const f = context.macroText ? assessFundamentals(cfg.symbol, candidate.dir, context.macroText) : null;
+      return candidate.score + (f?.adjustment ?? 0) - (f?.veto ? 1000 : 0);
+    };
+    return assess(b) - assess(a) || b.score - a.score;
+  });
   if (!sweep) {
-    if (independentCandidates.length) return independentCandidates.sort((a,b) => b.score-a.score)[0];
-    const bestScore = Math.max(rangeSetup?.score ?? 0, continuation?.score ?? 0);
+    if (independentCandidates.length) return rankCandidates(independentCandidates)[0];
+    const bestScore = Math.max(rangeSetup?.score ?? 0, continuation?.score ?? 0, crtSetup?.score ?? 0);
     independentDiagnostics.push("ICT Sweep : aucun sweep récent confirmé");
     return fail(bias === "SELL" ? "SELL" : "BUY", bestScore, independentDiagnostics, independentDiagnostics.join(" ; ").slice(0, 480));
   }
@@ -351,7 +424,7 @@ export function detectLiquiditySetup(
   }
 
   const candidates = [...independentCandidates, ...(liquidityCandidate?.passed ? [liquidityCandidate] : [])];
-  if (candidates.length) return candidates.sort((a,b) => b.score-a.score)[0];
+  if (candidates.length) return rankCandidates(candidates)[0];
 
   const ictDiagnostic = liquidityCandidate?.rejection || independentDiagnostics.find(x => x.startsWith("ICT Sweep :")) || "ICT Sweep : setup non validé";
   const allDiagnostics = [...independentDiagnostics.filter(x => !x.startsWith("ICT Sweep :")), ictDiagnostic];
@@ -360,6 +433,6 @@ export function detectLiquiditySetup(
     liquidityCandidate.rejection = allDiagnostics.join(" ; ").slice(0, 480);
     return liquidityCandidate;
   }
-  const bestScore = Math.max(rangeSetup?.score ?? 0, continuation?.score ?? 0, score);
+  const bestScore = Math.max(rangeSetup?.score ?? 0, continuation?.score ?? 0, crtSetup?.score ?? 0, score);
   return fail(dir, bestScore, [...reasons, ...independentDiagnostics], allDiagnostics.join(" ; ").slice(0, 480));
 }
