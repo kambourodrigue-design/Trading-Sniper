@@ -13,7 +13,7 @@ import { detectLiquiditySetup, detectTrendContinuation } from "../src/engine/liq
 import { detectBreakoutRetest, detectFalseBreakout } from "../src/engine/breakout-engine";
 import { detectRangeSetup, rangeRegimeDiagnostic } from "../src/engine/range-engine";
 import { assessFundamentals } from "../src/engine/fundamental-engine";
-import { rankShadowCandidates } from "../src/engine/shadow-selection";
+import { adjustedShadowScore, meetsShadowScoreThreshold, rankShadowCandidates } from "../src/engine/shadow-selection";
 
 
 const M = 900_000, t0 = 1_700_000_000_000;
@@ -410,5 +410,12 @@ t("V2 fondamental : données absentes = neutre, jamais inventées", () => {
   assert.strictEqual(a.veto, false);
 });
 
+
+t("V2 score final : le bonus macro est appliqué avant le seuil de 70, sans dépasser 100", () => {
+  assert.strictEqual(adjustedShadowScore(64, 8), 72);
+  assert.strictEqual(meetsShadowScoreThreshold(adjustedShadowScore(64, 8), 70), true);
+  assert.strictEqual(meetsShadowScoreThreshold(adjustedShadowScore(64, 2), 70), false);
+  assert.strictEqual(adjustedShadowScore(98, 8), 100);
+});
 console.log(`\n${n} tests réussis`);
 
