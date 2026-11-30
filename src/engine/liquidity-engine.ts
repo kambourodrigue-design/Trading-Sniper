@@ -2,7 +2,7 @@ import type { Candle, Dir, Pivot } from "./types";
 import type { SymbolCfg } from "./config";
 import { V2_MIN_SCORE } from "./config";
 import { getAsianRange, getKillzone, sweptAsianRange } from "./ictcrt";
-import { detectRangeSetup } from "./range-engine";
+import { detectRangeSetup, rangeRegimeDiagnostic } from "./range-engine";
 
 export interface LiquiditySetup {
   dir: Dir;
@@ -145,10 +145,13 @@ export function detectTrendContinuation(
   context: { newsBlocked: boolean; marketOpen: boolean }
 ): LiquiditySetup | null {
   const price = m15[m15.length - 1]?.c ?? h1[h1.length - 1]?.c ?? 0;
+  const strategy = "Trend Continuation + SMA20 Pullback + M15 Reclaim";
+  let score = 0;
+  let direction: Dir = "BUY";
+  const reasons: string[] = [];
   const fail = (reason: string): LiquiditySetup => ({
-    dir: "BUY", score: 0, entry: price, sl: 0, tps: [0, 0, 0],
-    strategy: "Trend Continuation + SMA20 Pullback + M15 Reclaim",
-    reasons: [`Continuation non validée : ${reason}`], passed: false, rejection: reason
+    dir: direction, score, entry: price, sl: 0, tps: [0, 0, 0], strategy,
+    reasons: [...reasons, `Continuation non validée : ${reason}`], passed: false, rejection: reason
   });
   if (m15.length < 55 || h1.length < 60 || h4.length < 60 || d1.length < 60) return fail("historique insuffisant pour M15/H1/H4/D1");
   const last = m15[m15.length - 1];
@@ -157,22 +160,41 @@ export function detectTrendContinuation(
   const bias = htfBias(h4, d1);
   if (bias === "NEUTRAL") return fail("biais H4/D1 neutre ou contradictoire");
   const dir: Dir = bias;
+  direction = dir;
+  score = 20;
+  reasons.push(`Biais HTF H4/D1 aligné ${dir} (+20)`);
   const ma20 = smaClose(m15, 20), ma50 = smaClose(m15, 50);
   if (!Number.isFinite(ma20) || !Number.isFinite(ma50)) return fail("moyennes SMA20/SMA50 indisponibles");
   const trendAligned = dir === "BUY" ? ma20 > ma50 && price > ma50 : ma20 < ma50 && price < ma50;
   if (!trendAligned) return fail("tendance M15 non alignée avec le biais H4/D1 et les SMA20/SMA50");
+  score += 20;
+  reasons.push("Tendance M15 alignée SMA20/SMA50 (+20)");
 
   const recent = m15.slice(-7, -1);
   const pullback = dir === "BUY"
     ? recent.some(x => x.l <= ma20 + 0.25 * a15 && x.l >= ma50 - 0.35 * a15) && last.c > ma20
     : recent.some(x => x.h >= ma20 - 0.25 * a15 && x.h <= ma50 + 0.35 * a15) && last.c < ma20;
   if (!pullback) return fail("pullback M15 vers SMA20 non confirmé");
-  const range = last.h - last.l;
+  score += 20;
+  reasons.push("Pullback contrôlé vers SMA20 puis reprise (+20)");
+
+  const candleRange = last.h - last.l;
   const body = Math.abs(last.c - last.o);
-  const confirmation = range > 0 && body >= 0.35 * a15 && body / range >= 0.55 &&
-    (dir === "BUY" ? last.c > last.o && (last.h - last.c) / range <= 0.30
-      : last.c < last.o && (last.c - last.l) / range <= 0.30);
+  const confirmation = candleRange > 0 && body >= 0.35 * a15 && body / candleRange >= 0.55 &&
+    (dir === "BUY" ? last.c > last.o && (last.h - last.c) / candleRange <= 0.30
+      : last.c < last.o && (last.c - last.l) / candleRange <= 0.30);
   if (!confirmation) return fail("bougie de reprise M15 non confirmée");
+  score += 15;
+  reasons.push(`Bougie de confirmation directionnelle (${(body / a15).toFixed(2)} ATR ; +15)`);
+
+  if (dir === "BUY" ? price > ma20 && ma20 > ma50 : price < ma20 && ma20 < ma50) {
+    score += 10;
+    reasons.push("Prix et moyennes en empilement directionnel (+10)");
+  }
+  const kz = getKillzone(now);
+  if (kz.active) { score += 5; reasons.push(`Kill Zone ${kz.name} : bonus contextuel (+5)`); }
+  if (!context.newsBlocked) { score += 5; reasons.push("Aucune fenêtre de news bloquante (+5)"); }
+  if (context.marketOpen) { score += 5; reasons.push("Marché ouvert (+5)"); }
 
   const swing = m15.slice(-7, -1);
   const extreme = dir === "BUY" ? Math.min(...swing.map(x => x.l)) : Math.max(...swing.map(x => x.h));
@@ -180,32 +202,23 @@ export function detectTrendContinuation(
   const rawSl = dir === "BUY" ? extreme - buffer : extreme + buffer;
   const risk = Math.abs(price - rawSl);
   const riskAtr = risk / a15;
-  if (!(risk > 0) || riskAtr < 0.40 || riskAtr > 2.50) return fail(`distance SL invalide (${riskAtr.toFixed(2)} ATR M15)`);
+  if (!(risk > 0) || riskAtr < 0.40 || riskAtr > 2.50 || !Number.isFinite(riskAtr))
+    return fail(`distance SL invalide (${Number.isFinite(riskAtr) ? riskAtr.toFixed(2) : "non calculable"} ATR M15)`);
 
   const p15 = pivots(m15, 2);
   const obstacles = [...p15, ...pivots(h1, 3)].filter(p => dir === "BUY" ? p.isHigh && p.price > price : !p.isHigh && p.price < price).map(p => p.price);
   const nearest = obstacles.length ? (dir === "BUY" ? Math.min(...obstacles) : Math.max(...obstacles)) : null;
   const roomR = nearest === null ? Infinity : Math.abs(nearest - price) / risk;
-
-  let score = 20; // biais HTF H4/D1 aligné
-  const reasons = [`Continuation ${dir} : biais H4/D1 aligné`, `Tendance M15 confirmée par SMA20/SMA50`, `Pullback contrôlé vers SMA20 puis reprise M15`, `Bougie de confirmation directionnelle (${(body / a15).toFixed(2)} ATR)`];
-  score += 20;
-  score += 20;
-  score += 15;
-  if (dir === "BUY" ? price > ma20 && ma20 > ma50 : price < ma20 && ma20 < ma50) score += 10;
-  const kz = getKillzone(now);
-  if (kz.active) { score += 5; reasons.push(`Kill Zone ${kz.name} : bonus contextuel`); }
-  if (!context.newsBlocked) { score += 5; reasons.push("Aucune fenêtre de news bloquante"); }
-  if (context.marketOpen) score += 5;
   if (roomR >= 5.5) reasons.push(nearest === null ? "Aucun obstacle structurel proche" : `Espace libre jusqu'à ${nearest.toFixed(5)} (${roomR.toFixed(1)}R)`);
   else reasons.push(`Obstacle structurel trop proche pour TP2 (${roomR.toFixed(1)}R)`);
   reasons.push(`SL structurel derrière le swing M15 ; buffer ${buffer.toFixed(5)} ; risque ${riskAtr.toFixed(2)} ATR`);
 
   const round = (v:number) => Number(v.toFixed(Math.abs(price) >= 1000 ? 2 : Math.abs(price) >= 10 ? 3 : 5));
-  const tps: [number, number, number | null] = [round(price + (dir === "BUY" ? 1 : -1) * risk * 2), round(price + (dir === "BUY" ? 1 : -1) * risk * 5), roomR >= 8.8 ? round(price + (dir === "BUY" ? 1 : -1) * risk * 8) : null];
+  const sg = dir === "BUY" ? 1 : -1;
+  const tps: [number, number, number | null] = [round(price + sg * risk * 2), round(price + sg * risk * 5), roomR >= 8.8 ? round(price + sg * risk * 8) : null];
   const passed = score >= V2_MIN_SCORE && roomR >= 5.5 && !context.newsBlocked && context.marketOpen;
   const rejection = [score < V2_MIN_SCORE ? `score ${score}/100 inférieur à ${V2_MIN_SCORE}` : "", roomR < 5.5 ? "espace libre insuffisant pour TP2 ≥ 5R" : "", context.newsBlocked ? "fenêtre de news bloquante" : "", !context.marketOpen ? "marché fermé" : ""].filter(Boolean).join(" ; ");
-  return { dir, score: Math.min(100, score), entry: price, sl: Number(rawSl.toFixed(Math.abs(price) >= 1000 ? 2 : Math.abs(price) >= 10 ? 3 : 5)), tps, strategy: "Trend Continuation + SMA20 Pullback + M15 Reclaim", reasons, passed, rejection: rejection || "Continuation validée." };
+  return { dir, score: Math.min(100, score), entry: price, sl: round(rawSl), tps, strategy, reasons, passed, rejection: rejection || "Continuation validée." };
 }
 
 export function detectLiquiditySetup(
@@ -236,7 +249,7 @@ export function detectLiquiditySetup(
   const independentDiagnostics: string[] = [];
   if (rangeSetup?.passed) independentCandidates.push(rangeSetup);
   else if (rangeSetup) independentDiagnostics.push(`Range (${rangeSetup.strategy}) : ${rangeSetup.rejection}`);
-  else independentDiagnostics.push("Range : aucun régime H1 qualifié (largeur, tests des bornes et compression non réunis)");
+  else independentDiagnostics.push(`Range : ${rangeRegimeDiagnostic(h1)}`);
 
   // Continuation de tendance sans obligation de sweep/MSS/FVG.
   const continuation = detectTrendContinuation(cfg, m15, h1, h4, d1, now, context);

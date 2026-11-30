@@ -71,7 +71,8 @@ function classifyRange(h1: Candle[]): RangeBounds | null {
   const recentVol = meanRange(sample.slice(-8));
   const olderVol = meanRange(sample.slice(0, 16));
   const compressed = olderVol > 0 && recentVol <= olderVol * 1.12;
-  if (!compressed) return null;
+  // La compression améliore la qualité du range, mais ne constitue plus un verrou
+  // absolu : les touches, la largeur et la stabilité du range restent les critères structurels.
 
   // Une bougie H1 de sortie impulsive n'est pas considérée comme un range encore actif.
   const body = Math.abs(current.c - current.o);
@@ -82,6 +83,30 @@ function classifyRange(h1: Candle[]): RangeBounds | null {
     range > 0 && (current.c - current.l) / range <= 0.25;
   return { high, low, atr: a, widthAtr, highTouches, lowTouches, compressed,
     ...(breakoutUp ? { breakout: "BUY" as const } : breakoutDown ? { breakout: "SELL" as const } : {}) } as RangeBounds & { breakout?: Dir };
+}
+
+/** Diagnostic précis du filtre de régime H1 ; ne modifie pas la décision de trading. */
+export function rangeRegimeDiagnostic(h1: Candle[]): string {
+  if (h1.length < 35) return `historique H1 insuffisant (${h1.length}/35 bougies)`;
+  const sample = h1.slice(-25, -1);
+  const a = atr(h1.slice(-60), 14);
+  if (!(a > 0)) return "ATR H1 invalide";
+  const high = Math.max(...sample.map(x => x.h));
+  const low = Math.min(...sample.map(x => x.l));
+  const widthAtr = (high - low) / a;
+  if (widthAtr < 2.0 || widthAtr > 8.5) return `largeur hors plage (${widthAtr.toFixed(2)} ATR ; attendu 2,0–8,5)`;
+  const tolerance = Math.max(a * 0.28, (high - low) * 0.035);
+  const highTouches = sample.filter(x => Math.abs(x.h - high) <= tolerance).length;
+  const lowTouches = sample.filter(x => Math.abs(x.l - low) <= tolerance).length;
+  if (highTouches < 2 || lowTouches < 2) return `tests des bornes insuffisants (résistance ${highTouches}/2 ; support ${lowTouches}/2)`;
+  const firstMean = sample.slice(0, 8).reduce((sum, x) => sum + x.c, 0) / 8;
+  const lastMean = sample.slice(-8).reduce((sum, x) => sum + x.c, 0) / 8;
+  if (Math.abs(lastMean - firstMean) > 0.90 * a) return `pente H1 trop directionnelle (${(Math.abs(lastMean-firstMean)/a).toFixed(2)} ATR)`;
+  const recentVol = meanRange(sample.slice(-8));
+  const olderVol = meanRange(sample.slice(0, 16));
+  const compressed = olderVol > 0 && recentVol <= olderVol * 1.12;
+  return compressed ? `régime H1 qualifié (${widthAtr.toFixed(2)} ATR ; résistance ${highTouches} tests ; support ${lowTouches} tests ; compression confirmée)`
+    : `régime H1 qualifié sans compression (${widthAtr.toFixed(2)} ATR ; résistance ${highTouches} tests ; support ${lowTouches} tests)`;
 }
 
 function fmt(value: number, price: number): string {
@@ -106,12 +131,13 @@ function buildRangeSetup(
   const reasons = [
     `Range H1 confirmé : ${fmt(bounds.low, price)} – ${fmt(bounds.high, price)} (${bounds.widthAtr.toFixed(1)} ATR)`,
     `Bornes testées : résistance ${bounds.highTouches} fois, support ${bounds.lowTouches} fois`,
-    "Compression de volatilité H1 confirmée"
+    ...(bounds.compressed ? ["Compression de volatilité H1 confirmée"] : ["Volatilité H1 stable ; compression non confirmée (critère non bloquant)"])
   ];
   let dir: Dir | null = null;
   let strategy = "V2 Range";
   let wickExtreme = 0;
   let score = 30;
+  if (bounds.compressed) score += 5;
 
   const lowerFakeout = last.l < bounds.low - 0.10 * a15 && last.c > bounds.low &&
     last.c > last.o && (Math.min(last.o, last.c) - last.l) >= Math.abs(last.c - last.o) * 0.65;
