@@ -224,8 +224,10 @@ t("V2 Liquidity Intelligence : les 15 actifs configurés sont traités par la m�
   const m15 = candles(80, 0.01), h1 = candles(100, 0.04), h4 = candles(100, 0.12), d1 = candles(100, 0.3);
   for (const cfg of SYMBOLS) {
     const result = detectLiquiditySetup(cfg, m15, h1, h4, d1, t0 + 100 * M, { newsBlocked: false, marketOpen: true, hasOpen: false });
-    assert.strictEqual(result.passed, false); // une simple tendance sans sweep ne doit jamais créer de signal V2
-    assert.strictEqual(result.rejection.includes("Sweep"), true);
+    assert.strictEqual(result.passed, false); // fixture sans setup indépendant validé
+    assert.strictEqual(result.rejection.includes("Range :"), true);
+    assert.strictEqual(result.rejection.includes("Continuation :"), true);
+    assert.strictEqual(result.rejection.includes("ICT Sweep :"), true);
   }
 });
 t("V2 Liquidity Intelligence : refuse un historique trop court sans produire de signal", () => {
