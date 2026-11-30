@@ -292,49 +292,61 @@ export function detectLiquiditySetup(
   if (rn.near) { score += 5; reasons.push(`Confluence chiffre psychologique ${fmt(rn.level, price)} (pas ${fmt(rn.step, price)})`); }
 
   // SL derrière l'extrême du sweep avec une marge qui tient compte de M15 et H1.
-  // Le stop reste fondé sur l'invalidation du sweep, jamais sur un risque artificiellement serré.
+  // Un SL ICT invalide ne doit JAMAIS interrompre l'évaluation des familles
+  // indépendantes Range et Continuation déjà calculées au-dessus.
   const sweepBuffer = Math.max(0.25 * a15, 0.05 * aH1);
   const sl = dir === "BUY" ? sweep.wick - sweepBuffer : sweep.wick + sweepBuffer;
   const risk = Math.abs(price - sl);
   const riskAtr = risk / a15;
-  if (riskAtr >= 0.40 && riskAtr <= 2.50) reasons.push(`SL derrière le sweep avec marge ${sweepBuffer.toFixed(5)} ; risque ${riskAtr.toFixed(2)} ATR M15`);
-  else return fail(dir, score, reasons, `Distance SL invalide (${riskAtr.toFixed(2)} ATR M15).`);
+  let liquidityCandidate: LiquiditySetup | null = null;
 
-  const sg = dir === "BUY" ? 1 : -1;
-  const obstacles: number[] = [];
-  for (const p of [...p15, ...pivots(h1, 3)]) {
-    if (dir === "BUY" ? p.isHigh && p.price > price : !p.isHigh && p.price < price) obstacles.push(p.price);
+  if (!(risk > 0) || riskAtr < 0.40 || riskAtr > 2.50 || !Number.isFinite(riskAtr)) {
+    independentDiagnostics.push(`ICT Sweep : distance SL invalide (${Number.isFinite(riskAtr) ? riskAtr.toFixed(2) : "non calculable"} ATR M15)`);
+  } else {
+    reasons.push(`SL derrière le sweep avec marge ${sweepBuffer.toFixed(5)} ; risque ${riskAtr.toFixed(2)} ATR M15`);
+    const sg = dir === "BUY" ? 1 : -1;
+    const obstacles: number[] = [];
+    for (const p of [...p15, ...pivots(h1, 3)]) {
+      if (dir === "BUY" ? p.isHigh && p.price > price : !p.isHigh && p.price < price) obstacles.push(p.price);
+    }
+    const nearest = obstacles.length ? (dir === "BUY" ? Math.min(...obstacles) : Math.max(...obstacles)) : null;
+    const roomR = nearest === null ? Infinity : Math.abs(nearest - price) / risk;
+    if (roomR >= 2) { score += 5; reasons.push(nearest === null ? "Aucun obstacle structurel proche" : `Espace libre jusqu'à ${fmt(nearest, price)} (${roomR.toFixed(1)}R)`); }
+    else reasons.push(`Liquidité opposée trop proche (${roomR.toFixed(1)}R)`);
+
+    // Le sweep reste une famille de setup : TP1/TP2 requis, TP3 facultatif.
+    const gates = [
+      { ok: mss.ok, label: "MSS après sweep" },
+      { ok: disp || !!fvg, label: "Displacement M15 ou FVG retest" },
+      { ok: riskAtr >= 0.40 && riskAtr <= 2.50, label: "SL/risque" },
+      { ok: roomR >= 5.5, label: "espace libre suffisant pour TP2 ≥ 5R" },
+      { ok: !context.newsBlocked, label: "actualité" },
+      { ok: context.marketOpen, label: "marché ouvert" },
+      { ok: bias !== (dir === "BUY" ? "SELL" : "BUY"), label: "biais HTF non contradictoire" },
+      { ok: score >= V2_MIN_SCORE, label: `score ≥ ${V2_MIN_SCORE}/100` },
+    ];
+    if (context.newsBlocked) reasons.push("Entrée suspendue : fenêtre de news à fort impact.");
+    if (!context.marketOpen) reasons.push("Marché fermé.");
+    const rejection = gates.filter(g => !g.ok).map(g => g.label).join(", ");
+    const round = (v:number) => Number(v.toFixed(Math.abs(price) >= 1000 ? 2 : Math.abs(price) >= 10 ? 3 : 5));
+    const tps: [number, number, number | null] = [round(price + sg * risk * 2), round(price + sg * risk * 5), roomR >= 8.8 ? round(price + sg * risk * 8) : null];
+    liquidityCandidate = {
+      dir, score: Math.min(100, score), entry: price, sl: round(sl), tps,
+      strategy: "Liquidity Sweep + MSS + confirmation displacement/FVG",
+      reasons, passed: gates.every(g => g.ok), rejection: rejection || "Setup V2 validé."
+    };
   }
-  const nearest = obstacles.length ? (dir === "BUY" ? Math.min(...obstacles) : Math.max(...obstacles)) : null;
-  const roomR = nearest === null ? Infinity : Math.abs(nearest - price) / risk;
-  if (roomR >= 2) { score += 5; reasons.push(nearest === null ? "Aucun obstacle structurel proche" : `Espace libre jusqu'à ${fmt(nearest, price)} (${roomR.toFixed(1)}R)`); }
-  else reasons.push(`Liquidité opposée trop proche (${roomR.toFixed(1)}R)`);
 
-  // Le sweep reste une famille de setup : TP1/TP2 requis, TP3 facultatif.
-  const gates = [
-    { ok: mss.ok, label: "MSS après sweep" },
-    { ok: disp || !!fvg, label: "Displacement M15 ou FVG retest" },
-    { ok: riskAtr >= 0.40 && riskAtr <= 2.50, label: "SL/risque" },
-    { ok: roomR >= 5.5, label: "espace libre suffisant pour TP2 ≥ 5R" },
-    { ok: !context.newsBlocked, label: "actualité" },
-    { ok: context.marketOpen, label: "marché ouvert" },
-    { ok: bias !== (dir === "BUY" ? "SELL" : "BUY"), label: "biais HTF non contradictoire" },
-    { ok: score >= V2_MIN_SCORE, label: `score ≥ ${V2_MIN_SCORE}/100` },
-  ];
-  if (context.newsBlocked) reasons.push("Entrée suspendue : fenêtre de news à fort impact.");
-  if (!context.marketOpen) reasons.push("Marché fermé.");
-  const rejection = gates.filter(g => !g.ok).map(g => g.label).join(", ");
-  const round = (v:number) => Number(v.toFixed(Math.abs(price) >= 1000 ? 2 : Math.abs(price) >= 10 ? 3 : 5));
-  const tps: [number, number, number | null] = [round(price + sg * risk * 2), round(price + sg * risk * 5), roomR >= 8.8 ? round(price + sg * risk * 8) : null];
-  const liquidityCandidate: LiquiditySetup = {
-    dir, score: Math.min(100, score), entry: price, sl: round(sl), tps,
-    strategy: "Liquidity Sweep + MSS + confirmation displacement/FVG",
-    reasons, passed: gates.every(g => g.ok), rejection: rejection || "Setup V2 validé."
-  };
-  const candidates = [...independentCandidates, ...(liquidityCandidate.passed ? [liquidityCandidate] : [])];
+  const candidates = [...independentCandidates, ...(liquidityCandidate?.passed ? [liquidityCandidate] : [])];
   if (candidates.length) return candidates.sort((a,b) => b.score-a.score)[0];
-  const allDiagnostics = [...independentDiagnostics, `ICT Sweep : ${liquidityCandidate.rejection || "setup non validé"}`];
-  liquidityCandidate.reasons.push(...independentDiagnostics);
-  liquidityCandidate.rejection = allDiagnostics.join(" ; ").slice(0, 480);
-  return liquidityCandidate;
+
+  const ictDiagnostic = liquidityCandidate?.rejection || independentDiagnostics.find(x => x.startsWith("ICT Sweep :")) || "ICT Sweep : setup non validé";
+  const allDiagnostics = [...independentDiagnostics.filter(x => !x.startsWith("ICT Sweep :")), ictDiagnostic];
+  if (liquidityCandidate) {
+    liquidityCandidate.reasons.push(...independentDiagnostics);
+    liquidityCandidate.rejection = allDiagnostics.join(" ; ").slice(0, 480);
+    return liquidityCandidate;
+  }
+  const bestScore = Math.max(rangeSetup?.score ?? 0, continuation?.score ?? 0, score);
+  return fail(dir, bestScore, [...reasons, ...independentDiagnostics], allDiagnostics.join(" ; ").slice(0, 480));
 }
