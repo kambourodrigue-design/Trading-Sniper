@@ -1,0 +1,20 @@
+/** Candidat Shadow déjà validé par les filtres techniques, RR et fondamentaux. */
+export interface ShadowCandidate {
+  symbol: string;
+  bucket: number;
+  dir: string;
+  entry: number;
+  sl: number;
+  tp1: number;
+  tp2: number;
+  tp3: number | null;
+  score: number;
+  strategy: string;
+  reasoning: string;
+  rawScore: number;
+}
+
+/** Classement déterministe : score final macro inclus, puis score technique brut. */
+export function rankShadowCandidates<T extends Pick<ShadowCandidate, "score" | "rawScore">>(items: T[]): T[] {
+  return [...items].sort((a, b) => b.score - a.score || b.rawScore - a.rawScore);
+}

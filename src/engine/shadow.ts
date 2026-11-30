@@ -9,6 +9,7 @@ import { newId } from "../lib/auth";
 import { detectLiquiditySetup } from "./liquidity-engine";
 import { cacheGet, cacheSet } from "../lib/cache";
 import { tgConfigured, tgSend } from "../lib/telegram";
+import { rankShadowCandidates, ShadowCandidate } from "./shadow-selection";
 
 const HOUR = 3_600_000;
 const SLOT = 15 * 60_000; // cadence de détection M15
@@ -26,6 +27,11 @@ export async function runShadowEngine(env: Env, opts: { force?: boolean; symbol?
   let macroText = "";
   try { macroText = await getMacroContext(env); } catch (e) { console.error("V2 fundamentals unavailable", String(e)); }
   const results: Array<{symbol:string;status:string;score:number;note:string}> = [];
+  // Évaluer tous les actifs avant d'ouvrir la position unique : le choix ne dépend
+  // plus de l'ordre de SYMBOLS. La contrainte est revérifiée atomiquement à l'INSERT.
+  const openAtStart = await env.DB.prepare("SELECT COUNT(*) n FROM shadow_signals WHERE outcome='open'").first<{n:number}>();
+  const hasOpenAtStart = (openAtStart?.n ?? 0) > 0;
+  const eligible: ShadowCandidate[] = [];
   for (const s of SYMBOLS) {
     if (opts.symbol && opts.symbol !== s.symbol) continue;
     if (!opts.force && !isMarketOpen(s, now)) continue;
@@ -44,14 +50,11 @@ export async function runShadowEngine(env: Env, opts: { force?: boolean; symbol?
         await env.DB.prepare("INSERT OR IGNORE INTO shadow_runs(symbol,bucket_hour,status,score,created_at,note) VALUES(?,?,'stale',0,?,?)").bind(s.symbol,bucket,Math.floor(now/1000),"Données de marché trop anciennes ou historique M15 insuffisant.").run();
         continue;
       }
-      // Une seule position Shadow ouverte pour l'ensemble des actifs.
-      // Le contrôle est répété dans l'INSERT conditionnel pour éviter les courses concurrentes.
-      const open = await env.DB.prepare("SELECT COUNT(*) n FROM shadow_signals WHERE outcome='open'").first<{n:number}>();
       const news = cal.ok ? newsBlock(cal.events,s.currencies,now,CFG.newsBeforeMin,CFG.newsAfterMin) : "calendrier économique indisponible : observation suspendue";
       const setup = detectLiquiditySetup(s,m15,h1,h4,d1,now,{
         newsBlocked: news !== null,
         marketOpen: isMarketOpen(s,now),
-        hasOpen: (open?.n ?? 0)>0,
+        hasOpen: hasOpenAtStart,
         macroText,
       });
       const fundamental = setup.passed
@@ -63,36 +66,22 @@ export async function runShadowEngine(env: Env, opts: { force?: boolean; symbol?
         ? (setup.dir === "BUY" ? tp - setup.entry : setup.entry - tp) / initialRisk
         : 0);
       const rrValid = targetR.length === 3 && targetR[0] >= 2 && targetR[1] >= 5 && (setup.tps[2] == null || targetR[2] >= 8);
-      const hasOpenPosition = (open?.n ?? 0) > 0;
-      const finalPassed = setup.passed && rrValid && finalScore >= V2_MIN_SCORE && !(fundamental?.veto ?? false) && !hasOpenPosition;
+      const finalPassed = setup.passed && rrValid && finalScore >= V2_MIN_SCORE && !(fundamental?.veto ?? false);
       if (setup.passed && !rrValid) setup.rejection = `Objectifs insuffisants après arrondi : TP1 ${targetR[0]?.toFixed(2)}R / TP2 ${targetR[1]?.toFixed(2)}R${setup.tps[2] == null ? "" : ` / TP3 ${targetR[2]?.toFixed(2)}R`} ; minimum TP1 2R et TP2 5R${setup.tps[2] == null ? "" : " ; TP3 8R à 30R si la structure le permet"}.`;
       if (fundamental) setup.reasons.push(fundamental.summary);
       if (!finalPassed) {
-        const note = hasOpenPosition && setup.passed && rrValid && finalScore >= V2_MIN_SCORE && !(fundamental?.veto ?? false)
-          ? "Setup techniquement et fondamentalement valide, mais ignoré : une autre position Shadow est déjà ouverte (limite globale = 1)."
-          : (fundamental?.veto ? `Veto fondamental : ${fundamental.summary}. ` : "") +
+        const note = (fundamental?.veto ? `Veto fondamental : ${fundamental.summary}. ` : "") +
             (setup.passed && !rrValid ? setup.rejection : setup.passed && finalScore < V2_MIN_SCORE ? `Score final ${finalScore}/100 inférieur au seuil V2 ${V2_MIN_SCORE}/100.` : setup.rejection || "Aucun setup V2 validé.");
-        const status = hasOpenPosition && setup.passed && rrValid && finalScore >= V2_MIN_SCORE && !(fundamental?.veto ?? false) ? "blocked_open_position" : "rejected";
+        const status = "rejected";
         results.push({symbol:s.symbol,status,score:finalScore,note});
         await env.DB.prepare("INSERT OR IGNORE INTO shadow_runs(symbol,bucket_hour,status,score,created_at,note) VALUES(?,?,?,?,?,?)").bind(s.symbol,bucket,status,finalScore,Math.floor(now/1000),note.slice(0,1800)).run();
         continue;
       }
-      const id = newId();
-      const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO shadow_signals
-        (id,symbol,direction,entry,stop_loss,tp1,tp2,tp3,score,strategy,reasoning,outcome,tp_reached,r_multiple,created_at,bucket_hour,telegram_sent_at)
-        SELECT ?,?,?,?,?,?,?,?,?,?,?,'open',0,NULL,?,?,NULL
-        WHERE NOT EXISTS (SELECT 1 FROM shadow_signals WHERE outcome='open')`)
-        .bind(id,s.symbol,setup.dir,setup.entry,setup.sl,setup.tps[0],setup.tps[1],setup.tps[2],finalScore,setup.strategy,setup.reasons.join(" · ").slice(0,1200),Math.floor(now/1000),bucket).run();
-      const created = Number(inserted.meta?.changes ?? 0) > 0;
-      if (!created) {
-        const note = "Un autre signal Shadow est déjà ouvert ; candidat ignoré pour respecter la limite globale d'une position.";
-        await env.DB.prepare("INSERT OR IGNORE INTO shadow_runs(symbol,bucket_hour,status,score,created_at,note) VALUES(?,?, 'blocked_open_position',?,?,?)").bind(s.symbol,bucket,finalScore,Math.floor(now/1000),note).run();
-        results.push({symbol:s.symbol,status:"blocked_open_position",score:finalScore,note});
-        continue;
-      }
-      const candidateNote = "Setup V2 validé ; position Shadow unique ouverte après filtres techniques, RR et fondamentaux.";
-      await env.DB.prepare("INSERT OR IGNORE INTO shadow_runs(symbol,bucket_hour,status,score,created_at,note) VALUES(?,?, 'candidate',?,?,?)").bind(s.symbol,bucket,finalScore,Math.floor(now/1000),candidateNote).run();
-      results.push({symbol:s.symbol,status:"shadow_candidate",score:finalScore,note:candidateNote});
+      eligible.push({
+        symbol:s.symbol, bucket, dir:setup.dir, entry:setup.entry, sl:setup.sl,
+        tp1:setup.tps[0], tp2:setup.tps[1], tp3:setup.tps[2], score:finalScore,
+        strategy:setup.strategy, reasoning:setup.reasons.join(" · ").slice(0,1200), rawScore:setup.score
+      });
     } catch(e) {
       const note=String((e as Error).message??e).slice(0,250);
       console.error("V2 shadow",s.symbol,note);
@@ -100,6 +89,39 @@ export async function runShadowEngine(env: Env, opts: { force?: boolean; symbol?
       await env.DB.prepare("INSERT OR IGNORE INTO shadow_runs(symbol,bucket_hour,status,score,created_at,note) VALUES(?,?, 'error',0,?,?)").bind(s.symbol,bucket,Math.floor(now/1000),note).run().catch(()=>{});
     }
   }
+
+  // Classement global inter-actifs : meilleur score final, puis meilleur score technique.
+  // Une seule entrée est créée ; les autres candidats restent visibles comme bloqués.
+  const rankedEligible = rankShadowCandidates(eligible);
+  if (rankedEligible.length) {
+    let selected = -1;
+    if (!hasOpenAtStart) {
+      const best = rankedEligible[0];
+      const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO shadow_signals
+        (id,symbol,direction,entry,stop_loss,tp1,tp2,tp3,score,strategy,reasoning,outcome,tp_reached,r_multiple,created_at,bucket_hour,telegram_sent_at)
+        SELECT ?,?,?,?,?,?,?,?,?,?,?,'open',0,NULL,?,?,NULL
+        WHERE NOT EXISTS (SELECT 1 FROM shadow_signals WHERE outcome='open')`)
+        .bind(newId(),best.symbol,best.dir,best.entry,best.sl,best.tp1,best.tp2,best.tp3,best.score,best.strategy,best.reasoning,Math.floor(now/1000),best.bucket).run();
+      if (Number(inserted.meta?.changes ?? 0) > 0) selected = 0;
+    }
+    for (let i=0;i<rankedEligible.length;i++) {
+      const item=rankedEligible[i];
+      if (i===selected) {
+        const note="Meilleur setup V2 du cycle, sélectionné après comparaison de tous les actifs ; position Shadow unique ouverte.";
+        await env.DB.prepare("INSERT OR IGNORE INTO shadow_runs(symbol,bucket_hour,status,score,created_at,note) VALUES(?,?, 'candidate',?,?,?)").bind(item.symbol,item.bucket,item.score,Math.floor(now/1000),note).run();
+        results.push({symbol:item.symbol,status:"shadow_candidate",score:item.score,note});
+      } else {
+        const note=hasOpenAtStart
+          ? "Candidat valide, mais une position Shadow était déjà ouverte ; limite globale = 1."
+          : selected < 0
+            ? "Candidat valide, mais un autre cycle a ouvert une position Shadow avant l'insertion ; limite globale = 1."
+            : "Candidat valide, mais non sélectionné : un autre actif présente un meilleur score final dans ce cycle.";
+        await env.DB.prepare("INSERT OR IGNORE INTO shadow_runs(symbol,bucket_hour,status,score,created_at,note) VALUES(?,?, 'blocked_open_position',?,?,?)").bind(item.symbol,item.bucket,item.score,Math.floor(now/1000),note).run();
+        results.push({symbol:item.symbol,status:"blocked_open_position",score:item.score,note});
+      }
+    }
+  }
+
   const lastTrack=Number(await cacheGet(env,"shadow:track:last")??0);
   if (now-lastTrack>=15*60_000) {
     await cacheSet(env,"shadow:track:last",String(now),30*60);
