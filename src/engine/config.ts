@@ -36,6 +36,8 @@ export const PROFILES: Record<string, Profile> = {
   adaptive: { name: "adaptive", minScore: 46, poiTolAtr: 0.45, poiRecentBars: 2, htfD1Only: false, minRoomR: 1.8 },
 };
 
+export const V2_MIN_SCORE = 70;
+
 export const CFG = {
   maxPerRun: 1,
   tpRR: [1.5, 2.5, 4] as [number, number, number],

@@ -1,7 +1,7 @@
 import type { Candle, Dir } from "./types";
 import type { SymbolCfg } from "./config";
+import { V2_MIN_SCORE } from "./config";
 import { getAsianRange, getKillzone, sweptAsianRange } from "./ictcrt";
-import { buildTargets } from "./targets";
 
 export interface RangeContext {
   newsBlocked: boolean;
@@ -13,7 +13,7 @@ export interface RangeSetup {
   score: number;
   entry: number;
   sl: number;
-  tps: [number, number, number];
+  tps: [number, number, number | null];
   strategy: string;
   reasons: string[];
   passed: boolean;
@@ -90,7 +90,7 @@ function fmt(value: number, price: number): string {
 }
 
 function result(
-  dir: Dir, score: number, entry: number, sl: number, tps: [number, number, number],
+  dir: Dir, score: number, entry: number, sl: number, tps: [number, number, number | null],
   strategy: string, reasons: string[], passed: boolean, rejection: string
 ): RangeSetup {
   return { dir, score: Math.min(100, score), entry, sl, tps, strategy, reasons, passed, rejection };
@@ -212,14 +212,14 @@ function buildRangeSetup(
   if (!context.newsBlocked) { score += 5; reasons.push("Aucune fenêtre de news bloquante"); }
   if (context.marketOpen) score += 5;
 
-  // Profil sniper : aucun objectif ne doit être rapproché artificiellement.
-  // Les trois TP sont fixés à 2R / 5R / 8R ; le setup est rejeté si la
-  // structure du range ne laisse pas au moins 8,8R avant la borne opposée.
-  const tps = buildTargets(price, risk, dir, roomR);
+  // TP1 et TP2 sont requis ; TP3 reste facultatif si la structure offre au moins 8,8R.
+  const sg = dir === "BUY" ? 1 : -1;
+  const round = (v:number) => Number(v.toFixed(Math.abs(price) >= 1000 ? 2 : Math.abs(price) >= 10 ? 3 : 5));
+  const tps: [number, number, number | null] = [round(price + sg * risk * 2), round(price + sg * risk * 5), roomR >= 8.8 ? round(price + sg * risk * 8) : null];
 
   const gates = [
-    { ok: score >= 82, label: "score ≥ 82/100" },
-    { ok: roomR >= 8.8, label: "espace libre suffisant pour TP3 ≥ 8R" },
+    { ok: score >= V2_MIN_SCORE, label: `score ≥ ${V2_MIN_SCORE}/100` },
+    { ok: roomR >= 5.5, label: "espace libre suffisant pour TP2 ≥ 5R" },
     { ok: !context.newsBlocked, label: "actualité" },
     { ok: context.marketOpen, label: "marché ouvert" }
   ];

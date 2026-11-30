@@ -1,15 +1,15 @@
 import type { Candle, Dir, Pivot } from "./types";
 import type { SymbolCfg } from "./config";
+import { V2_MIN_SCORE } from "./config";
 import { getAsianRange, getKillzone, sweptAsianRange } from "./ictcrt";
 import { detectRangeSetup } from "./range-engine";
-import { buildTargets } from "./targets";
 
 export interface LiquiditySetup {
   dir: Dir;
   score: number;
   entry: number;
   sl: number;
-  tps: [number, number, number];
+  tps: [number, number, number | null];
   strategy: string;
   reasons: string[];
   passed: boolean;
@@ -192,13 +192,14 @@ export function detectTrendContinuation(
   if (kz.active) { score += 5; reasons.push(`Kill Zone ${kz.name} : bonus contextuel`); }
   if (!context.newsBlocked) { score += 5; reasons.push("Aucune fenêtre de news bloquante"); }
   if (context.marketOpen) score += 5;
-  if (roomR >= 8.8) reasons.push(nearest === null ? "Aucun obstacle structurel proche" : `Espace libre jusqu'à ${nearest.toFixed(5)} (${roomR.toFixed(1)}R)`);
-  else reasons.push(`Obstacle structurel trop proche (${roomR.toFixed(1)}R)`);
+  if (roomR >= 5.5) reasons.push(nearest === null ? "Aucun obstacle structurel proche" : `Espace libre jusqu'à ${nearest.toFixed(5)} (${roomR.toFixed(1)}R)`);
+  else reasons.push(`Obstacle structurel trop proche pour TP2 (${roomR.toFixed(1)}R)`);
   reasons.push(`SL structurel derrière le swing M15 ; buffer ${buffer.toFixed(5)} ; risque ${riskAtr.toFixed(2)} ATR`);
 
-  const tps = buildTargets(price, risk, dir, roomR);
-  const passed = score >= 82 && roomR >= 8.8 && !context.newsBlocked && context.marketOpen;
-  const rejection = [score < 82 ? `score ${score}/100 inférieur à 82` : "", roomR < 8.8 ? "espace libre insuffisant pour TP3 ≥ 8R" : "", context.newsBlocked ? "fenêtre de news bloquante" : "", !context.marketOpen ? "marché fermé" : ""].filter(Boolean).join(" ; ");
+  const round = (v:number) => Number(v.toFixed(Math.abs(price) >= 1000 ? 2 : Math.abs(price) >= 10 ? 3 : 5));
+  const tps: [number, number, number | null] = [round(price + (dir === "BUY" ? 1 : -1) * risk * 2), round(price + (dir === "BUY" ? 1 : -1) * risk * 5), roomR >= 8.8 ? round(price + (dir === "BUY" ? 1 : -1) * risk * 8) : null];
+  const passed = score >= V2_MIN_SCORE && roomR >= 5.5 && !context.newsBlocked && context.marketOpen;
+  const rejection = [score < V2_MIN_SCORE ? `score ${score}/100 inférieur à ${V2_MIN_SCORE}` : "", roomR < 5.5 ? "espace libre insuffisant pour TP2 ≥ 5R" : "", context.newsBlocked ? "fenêtre de news bloquante" : "", !context.marketOpen ? "marché fermé" : ""].filter(Boolean).join(" ; ");
   return { dir, score: Math.min(100, score), entry: price, sl: Number(rawSl.toFixed(Math.abs(price) >= 1000 ? 2 : Math.abs(price) >= 10 ? 3 : 5)), tps, strategy: "Trend Continuation + SMA20 Pullback + M15 Reclaim", reasons, passed, rejection: rejection || "Continuation validée." };
 }
 
@@ -225,24 +226,20 @@ export function detectLiquiditySetup(
   // Chaque famille est évaluée indépendamment : un range non exploitable ne bloque
   // pas une éventuelle continuation ou un setup de liquidité valide.
   const rangeSetup = detectRangeSetup(cfg, m15, h1, now, context);
+  // Évaluer les stratégies indépendantes avant de choisir le meilleur candidat.
+  const independentCandidates: LiquiditySetup[] = [];
+  if (rangeSetup?.passed) independentCandidates.push(rangeSetup);
+
   // Continuation de tendance sans obligation de sweep/MSS/FVG.
   const continuation = detectTrendContinuation(cfg, m15, h1, h4, d1, now, context);
-  const independentCandidates: LiquiditySetup[] = [
-    ...(rangeSetup ? [rangeSetup] : []),
-    ...(continuation ? [continuation] : []),
-  ];
-  const bestIndependent = (onlyPassed: boolean) => independentCandidates
-    .filter(candidate => !onlyPassed || candidate.passed)
-    .sort((a, b) => b.score - a.score)[0] ?? null;
+  if (continuation?.passed) independentCandidates.push(continuation);
 
   const bias = htfBias(h4, d1);
   const p15 = pivots(m15, 2);
   const sweep = latestSweep(m15, p15, a15);
   if (!sweep) {
-    // En l'absence de sweep, une stratégie indépendante valide reste éligible.
-    // Si aucune ne passe, conserver le meilleur diagnostic plutôt qu'un faux motif sweep obligatoire.
-    return bestIndependent(true) ?? bestIndependent(false) ??
-      fail(bias === "SELL" ? "SELL" : "BUY", 0, ["Aucun candidat indépendant ni sweep récent confirmé."], "Aucun setup indépendant valide ; sweep de liquidité absent.");
+    if (independentCandidates.length) return independentCandidates.sort((a,b) => b.score-a.score)[0];
+    return fail(bias === "SELL" ? "SELL" : "BUY", 0, ["Aucun sweep récent confirmé."], "Aucun setup indépendant valide ; sweep de liquidité absent.");
   }
   const dir = sweep.dir;
   const reasons: string[] = [];
@@ -302,33 +299,28 @@ export function detectLiquiditySetup(
   if (roomR >= 2) { score += 5; reasons.push(nearest === null ? "Aucun obstacle structurel proche" : `Espace libre jusqu'à ${fmt(nearest, price)} (${roomR.toFixed(1)}R)`); }
   else reasons.push(`Liquidité opposée trop proche (${roomR.toFixed(1)}R)`);
 
-  // Profil sniper : les trois objectifs doivent offrir au minimum 2R / 5R / 8R.
-  // On exige aussi une zone libre suffisante avant l'obstacle structurel.
+  // Le sweep reste une famille de setup : TP1/TP2 requis, TP3 facultatif.
   const gates = [
     { ok: mss.ok, label: "MSS après sweep" },
-    { ok: disp, label: "Displacement M15" },
-    { ok: !!fvg, label: "FVG retest" },
+    { ok: disp || !!fvg, label: "Displacement M15 ou FVG retest" },
     { ok: riskAtr >= 0.40 && riskAtr <= 2.50, label: "SL/risque" },
-    { ok: roomR >= 8.8, label: "espace libre suffisant pour TP3 ≥ 8R" },
+    { ok: roomR >= 5.5, label: "espace libre suffisant pour TP2 ≥ 5R" },
     { ok: !context.newsBlocked, label: "actualité" },
     { ok: context.marketOpen, label: "marché ouvert" },
     { ok: bias !== (dir === "BUY" ? "SELL" : "BUY"), label: "biais HTF non contradictoire" },
-    { ok: score >= 82, label: "score ≥ 82/100" },
+    { ok: score >= V2_MIN_SCORE, label: `score ≥ ${V2_MIN_SCORE}/100` },
   ];
   if (context.newsBlocked) reasons.push("Entrée suspendue : fenêtre de news à fort impact.");
   if (!context.marketOpen) reasons.push("Marché fermé.");
   const rejection = gates.filter(g => !g.ok).map(g => g.label).join(", ");
-  const tps = buildTargets(price, risk, dir, roomR);
+  const round = (v:number) => Number(v.toFixed(Math.abs(price) >= 1000 ? 2 : Math.abs(price) >= 10 ? 3 : 5));
+  const tps: [number, number, number | null] = [round(price + sg * risk * 2), round(price + sg * risk * 5), roomR >= 8.8 ? round(price + sg * risk * 8) : null];
   const liquidityCandidate: LiquiditySetup = {
-    dir, score: Math.min(100, score), entry: price, sl: Number(sl.toFixed(Math.abs(price) >= 1000 ? 2 : Math.abs(price) >= 10 ? 3 : 5)),
-    tps, strategy: "Liquidity Sweep + MSS + Displacement + FVG Retest",
+    dir, score: Math.min(100, score), entry: price, sl: round(sl), tps,
+    strategy: "Liquidity Sweep + MSS + confirmation displacement/FVG",
     reasons, passed: gates.every(g => g.ok), rejection: rejection || "Setup V2 validé."
   };
-  // Les candidats valides des trois familles sont comparés au score ; le moteur
-  // ne privilégie plus mécaniquement Range ou Continuation par ordre d'appel.
-  const ranked = [...independentCandidates, liquidityCandidate]
-    .filter(candidate => candidate.passed)
-    .sort((a, b) => b.score - a.score);
-  return ranked[0] ?? [liquidityCandidate, ...independentCandidates]
-    .sort((a, b) => b.score - a.score)[0];
+  const candidates = [...independentCandidates, ...(liquidityCandidate.passed ? [liquidityCandidate] : [])];
+  if (candidates.length) return candidates.sort((a,b) => b.score-a.score)[0];
+  return liquidityCandidate;
 }

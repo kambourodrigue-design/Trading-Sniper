@@ -11,7 +11,7 @@ export interface Sig { id: string; symbol: string; direction: string; entry: num
 export function evaluateOutcome(s: Sig, c15: Candle[], now: number, candleMs = 900_000): { tp: number; outcome: string; at?: number; progressAt?: number; exitReason?: "initial_sl" | "trailing_sl" | "expired" | "tp3" } {
   const buy = s.direction === "BUY", lv = [s.tp1, s.tp2, s.tp3];
   let tp = s.tp_reached;
-  // Après TP1 le SL passe à l'entrée, après TP2 il passe à TP1.
+  // Après TP1 le SL passe à l'entrée, après TP2 il passe à TP1. Si TP3=null, le trade reste suivi jusqu'au stop suiveur ou à expiration.
   let sl = tp === 0 ? s.stop_loss : tp === 1 ? s.entry : (lv[tp - 2] as number);
   let progressAt = s.progress_at ?? undefined;
   const from = Math.max(s.created_at * 1000, s.progress_at != null ? s.progress_at + candleMs : 0);
