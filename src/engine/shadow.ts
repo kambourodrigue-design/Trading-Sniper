@@ -9,7 +9,7 @@ import { newId } from "../lib/auth";
 import { detectLiquiditySetup } from "./liquidity-engine";
 import { cacheGet, cacheSet } from "../lib/cache";
 import { tgConfigured, tgSend } from "../lib/telegram";
-import { rankShadowCandidates, ShadowCandidate } from "./shadow-selection";
+import { adjustedShadowScore, meetsShadowScoreThreshold, rankShadowCandidates, ShadowCandidate } from "./shadow-selection";
 
 const HOUR = 3_600_000;
 const SLOT = 15 * 60_000; // cadence de détection M15
@@ -60,13 +60,13 @@ export async function runShadowEngine(env: Env, opts: { force?: boolean; symbol?
       const fundamental = setup.passed
         ? assessFundamentals(s.symbol, setup.dir, macroText)
         : null;
-      const finalScore = fundamental ? Math.max(0, Math.min(100, setup.score + fundamental.adjustment)) : setup.score;
+      const finalScore = adjustedShadowScore(setup.score, fundamental?.adjustment ?? 0);
       const initialRisk = Math.abs(setup.entry - setup.sl);
       const targetR = setup.tps.map(tp => tp != null && initialRisk > 0
         ? (setup.dir === "BUY" ? tp - setup.entry : setup.entry - tp) / initialRisk
         : 0);
       const rrValid = targetR.length === 3 && targetR[0] >= 2 && targetR[1] >= 5 && (setup.tps[2] == null || targetR[2] >= 8);
-      const finalPassed = setup.passed && rrValid && finalScore >= V2_MIN_SCORE && !(fundamental?.veto ?? false);
+      const finalPassed = setup.passed && rrValid && meetsShadowScoreThreshold(finalScore, V2_MIN_SCORE) && !(fundamental?.veto ?? false);
       if (setup.passed && !rrValid) setup.rejection = `Objectifs insuffisants après arrondi : TP1 ${targetR[0]?.toFixed(2)}R / TP2 ${targetR[1]?.toFixed(2)}R${setup.tps[2] == null ? "" : ` / TP3 ${targetR[2]?.toFixed(2)}R`} ; minimum TP1 2R et TP2 5R${setup.tps[2] == null ? "" : " ; TP3 8R à 30R si la structure le permet"}.`;
       if (fundamental) setup.reasons.push(fundamental.summary);
       if (!finalPassed) {

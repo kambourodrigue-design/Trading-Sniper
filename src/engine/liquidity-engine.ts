@@ -5,6 +5,7 @@ import { detectCRT, getAsianRange, getKillzone, sweptAsianRange } from "./ictcrt
 import { assessFundamentals } from "./fundamental-engine";
 import { detectRangeSetups, rangeRegimeDiagnostic } from "./range-engine";
 import { detectBreakoutRetest, detectFalseBreakout } from "./breakout-engine";
+import { adjustedShadowScore, meetsShadowScoreThreshold } from "./shadow-selection";
 
 export interface LiquiditySetup {
   dir: Dir;
@@ -218,8 +219,9 @@ export function detectTrendContinuation(
   const round = (v:number) => Number(v.toFixed(Math.abs(price) >= 1000 ? 2 : Math.abs(price) >= 10 ? 3 : 5));
   const sg = dir === "BUY" ? 1 : -1;
   const tps: [number, number, number | null] = [round(price + sg * risk * 2), round(price + sg * risk * 5), (roomR >= 30.8 ? round(price + sg * risk * 30) : roomR >= 8.8 ? round(price + sg * risk * 8) : null)];
-  const passed = score >= V2_MIN_SCORE && roomR >= 5.5 && !context.newsBlocked && context.marketOpen;
-  const rejection = [score < V2_MIN_SCORE ? `score ${score}/100 inférieur à ${V2_MIN_SCORE}` : "", roomR < 5.5 ? "espace libre insuffisant pour TP2 ≥ 5R" : "", context.newsBlocked ? "fenêtre de news bloquante" : "", !context.marketOpen ? "marché fermé" : ""].filter(Boolean).join(" ; ");
+  // Le score minimal est vérifié après ajustement fondamental dans le moteur Shadow.
+  const passed = roomR >= 5.5 && !context.newsBlocked && context.marketOpen;
+  const rejection = [roomR < 5.5 ? `espace libre insuffisant pour TP2 ≥ 5R (${roomR.toFixed(1)}R)` : "", context.newsBlocked ? "fenêtre de news bloquante" : "", !context.marketOpen ? "marché fermé" : ""].filter(Boolean).join(" ; ");
   return { dir, score: Math.min(100, score), entry: price, sl: round(rawSl), tps, strategy, reasons, passed, rejection: rejection || "Continuation validée." };
 }
 
@@ -274,8 +276,8 @@ function detectCRTSetup(
   const sg = dir === "BUY" ? 1 : -1;
   const round = (v: number) => Number(v.toFixed(Math.abs(price) >= 1000 ? 2 : Math.abs(price) >= 10 ? 3 : 5));
   const tps: [number, number, number | null] = [round(price + sg * risk * 2), round(price + sg * risk * 5), (roomR >= 30.8 ? round(price + sg * risk * 30) : roomR >= 8.8 ? round(price + sg * risk * 8) : null)];
-  const gates = [score >= V2_MIN_SCORE, roomR >= 5.5, !context.newsBlocked, context.marketOpen, bias !== (dir === "BUY" ? "SELL" : "BUY"), reclaim];
-  const rejection = [score < V2_MIN_SCORE ? `score ${score}/100 inférieur à ${V2_MIN_SCORE}` : "", roomR < 5.5 ? "espace insuffisant pour TP2 ≥ 5R" : "",
+  const gates = [roomR >= 5.5, !context.newsBlocked, context.marketOpen, bias !== (dir === "BUY" ? "SELL" : "BUY"), reclaim];
+  const rejection = [roomR < 5.5 ? `espace insuffisant pour TP2 ≥ 5R (${roomR.toFixed(1)}R)` : "",
     context.newsBlocked ? "news bloquante" : "", !context.marketOpen ? "marché fermé" : "", bias === (dir === "BUY" ? "SELL" : "BUY") ? "biais HTF opposé" : "", !reclaim ? "réintégration M15 non confirmée" : ""].filter(Boolean).join(" ; ");
   reasons.push(`SL derrière l'extrême CRT avec buffer ${buffer.toFixed(5)} ; risque ${riskAtr.toFixed(2)} ATR M15`);
   return { dir, score: Math.min(100, score), entry: price, sl: round(sl), tps, strategy: "ICT CRT Sweep + Reclaim", reasons,
@@ -358,13 +360,13 @@ export function detectLiquiditySetup(
         (candidate.dir === "BUY" ? tp - candidate.entry : candidate.entry - tp) / risk);
       const rrValid = rr[0] !== null && rr[0] >= 2 && rr[1] !== null && rr[1] >= 5 &&
         (rr[2] === null || rr[2] >= 8);
-      return { candidate, fundamental, finalScore: candidate.score + (fundamental?.adjustment ?? 0), rrValid };
+      return { candidate, fundamental, finalScore: adjustedShadowScore(candidate.score, fundamental?.adjustment ?? 0), rrValid };
     })
     .filter(x => {
       if (!x.rrValid) independentDiagnostics.push(`EVAL[${x.candidate.strategy}] : rejet commun — TP1/TP2 ne respectent pas 2R/5R après arrondi.`);
       if (x.fundamental?.veto) independentDiagnostics.push(`EVAL[${x.candidate.strategy}] : veto macro — ${x.fundamental.summary}`);
-      if (x.finalScore < V2_MIN_SCORE) independentDiagnostics.push(`EVAL[${x.candidate.strategy}] : score final ${x.finalScore}/100 inférieur à ${V2_MIN_SCORE}.`);
-      return x.candidate.passed && x.rrValid && !x.fundamental?.veto && x.finalScore >= V2_MIN_SCORE;
+      if (x.finalScore < V2_MIN_SCORE) independentDiagnostics.push(`EVAL[${x.candidate.strategy}] : score final ${x.finalScore}/100 inférieur au seuil ${V2_MIN_SCORE}/100 après ajustement macro (score technique ${x.candidate.score}/100 ; ajustement ${x.fundamental?.adjustment ?? 0}).`);
+      return x.candidate.passed && x.rrValid && !x.fundamental?.veto && meetsShadowScoreThreshold(x.finalScore, V2_MIN_SCORE);
     })
     .sort((a, b) => b.finalScore - a.finalScore || b.candidate.score - a.candidate.score)
     .map(x => x.candidate);
@@ -452,7 +454,6 @@ export function detectLiquiditySetup(
       { ok: !context.newsBlocked, label: "actualité" },
       { ok: context.marketOpen, label: "marché ouvert" },
       { ok: bias !== (dir === "BUY" ? "SELL" : "BUY"), label: "biais HTF non contradictoire" },
-      { ok: score >= V2_MIN_SCORE, label: `score ≥ ${V2_MIN_SCORE}/100` },
     ];
     if (context.newsBlocked) reasons.push("Entrée suspendue : fenêtre de news à fort impact.");
     if (!context.marketOpen) reasons.push("Marché fermé.");

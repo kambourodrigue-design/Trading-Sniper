@@ -1,6 +1,5 @@
 import type { Candle, Dir } from "./types";
 import type { SymbolCfg } from "./config";
-import { V2_MIN_SCORE } from "./config";
 import { getAsianRange, getKillzone, sweptAsianRange } from "./ictcrt";
 
 export interface RangeContext {
@@ -259,7 +258,6 @@ function buildRangeSetup(
   const tps: [number, number, number | null] = [round(price + sg * risk * 2), round(price + sg * risk * 5), tp3R === null ? null : round(price + sg * risk * tp3R)];
 
   const gates = [
-    { ok: score >= V2_MIN_SCORE, label: `score ≥ ${V2_MIN_SCORE}/100` },
     { ok: roomR >= 5.5, label: "espace libre suffisant pour TP2 ≥ 5R" },
     { ok: !context.newsBlocked, label: "actualité" },
     { ok: context.marketOpen, label: "marché ouvert" }

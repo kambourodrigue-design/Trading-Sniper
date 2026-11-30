@@ -18,3 +18,12 @@ export interface ShadowCandidate {
 export function rankShadowCandidates<T extends Pick<ShadowCandidate, "score" | "rawScore">>(items: T[]): T[] {
   return [...items].sort((a, b) => b.score - a.score || b.rawScore - a.rawScore);
 }
+
+/** Applique le bonus/malus macro une seule fois, avant le seuil de sélection final. */
+export function adjustedShadowScore(rawScore: number, macroAdjustment = 0): number {
+  return Math.max(0, Math.min(100, rawScore + macroAdjustment));
+}
+
+export function meetsShadowScoreThreshold(score: number, minimum = 70): boolean {
+  return Number.isFinite(score) && score >= minimum;
+}
