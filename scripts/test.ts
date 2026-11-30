@@ -10,6 +10,7 @@ import { detectCRT, getKillzone, detectBreakerBlocks, getAsianRange, sweptAsianR
 import { pipUnit, estimatedUsd } from "../src/lib/telegram";
 import { detectPoolSweeps } from "../src/engine/smc";
 import { detectLiquiditySetup, detectTrendContinuation } from "../src/engine/liquidity-engine";
+import { detectBreakoutRetest, detectFalseBreakout } from "../src/engine/breakout-engine";
 import { detectRangeSetup, rangeRegimeDiagnostic } from "../src/engine/range-engine";
 import { assessFundamentals } from "../src/engine/fundamental-engine";
 
@@ -228,10 +229,44 @@ t("V2 Liquidity Intelligence : les 15 actifs configurés sont traités par la m�
     assert.strictEqual(result.rejection.includes("ICT Sweep"), true);
     assert.strictEqual(result.rejection.includes("Range :"), true);
     assert.strictEqual(result.rejection.includes("Continuation :"), true);
-    assert.strictEqual(result.rejection.includes("Breakout + Retest"), true);
-    assert.strictEqual(result.rejection.includes("False Breakout"), true);
+    assert.strictEqual(result.rejection.includes("EVAL[Breakout + Retest indépendant]"), true);
+    assert.strictEqual(result.rejection.includes("EVAL[False Breakout indépendant]"), true);
     assert.strictEqual(result.rejection.includes("ICT CRT"), true);
   }
+});
+
+t("V2 Breakout + Retest autonome : fonctionne sur une structure H1 directionnelle sans range qualifié", () => {
+  const h1 = Array.from({ length: 60 }, (_, i) => {
+    const o = 100 + i * 0.2;
+    return { t: t0 - 60 * 3_600_000 + i * 3_600_000, o, h: o + 0.3, l: o - 0.3, c: o + 0.05 };
+  });
+  const level = Math.max(...h1.slice(-31, -1).map(x => x.h));
+  const m15 = Array.from({ length: 60 }, (_, i) => ({ t: t0 - 60 * M + i * M, o: level - 0.4, h: level - 0.1, l: level - 0.7, c: level - 0.38 }));
+  m15[55] = { ...m15[55], o: level - 0.2, h: level + 0.7, l: level - 0.3, c: level + 0.6 };
+  m15[57] = { ...m15[57], o: level + 0.1, h: level + 0.4, l: level - 0.25, c: level + 0.2 };
+  m15[59] = { ...m15[59], o: level + 0.15, h: level + 0.75, l: level + 0.05, c: level + 0.65 };
+  const setup = detectBreakoutRetest(SYMBOLS[0], m15, h1, t0, { newsBlocked: false, marketOpen: true });
+  assert.strictEqual(setup?.strategy, "Breakout + Retest indépendant");
+  assert.strictEqual(setup?.passed, true);
+  const risk = (setup?.entry ?? 0) - (setup?.sl ?? 0);
+  assert.ok(((setup?.tps[0] ?? 0) - (setup?.entry ?? 0)) / risk >= 2);
+  assert.ok(((setup?.tps[1] ?? 0) - (setup?.entry ?? 0)) / risk >= 5);
+});
+
+t("V2 False Breakout autonome : détecte le sweep/réintégration sans range qualifié", () => {
+  const h1 = Array.from({ length: 60 }, (_, i) => {
+    const o = 100 + i * 0.2;
+    return { t: t0 - 60 * 3_600_000 + i * 3_600_000, o, h: o + 0.3, l: o - 0.3, c: o + 0.05 };
+  });
+  const low = Math.min(...h1.slice(-25, -1).map(x => x.l));
+  const m15 = Array.from({ length: 60 }, (_, i) => ({ t: t0 - 60 * M + i * M, o: low + 0.4, h: low + 0.7, l: low + 0.1, c: low + 0.42 }));
+  m15[59] = { ...m15[59], o: low + 0.15, h: low + 0.75, l: low - 0.5, c: low + 0.65 };
+  const setup = detectFalseBreakout(SYMBOLS[0], m15, h1, t0, { newsBlocked: false, marketOpen: true });
+  assert.strictEqual(setup?.strategy, "False Breakout + Sweep + Reclaim indépendant");
+  assert.strictEqual(setup?.passed, true);
+  const risk = (setup?.entry ?? 0) - (setup?.sl ?? 0);
+  assert.ok(((setup?.tps[0] ?? 0) - (setup?.entry ?? 0)) / risk >= 2);
+  assert.ok(((setup?.tps[1] ?? 0) - (setup?.entry ?? 0)) / risk >= 5);
 });
 
 t("V2 Continuation : conserve un score partiel quand le pullback manque", () => {
@@ -276,15 +311,15 @@ t("V2 Range Intelligence : détecte un range multi-actifs et un rejet propre sur
     { newsBlocked: false, marketOpen: true });
   assert.strictEqual(setup?.strategy, "Range Boundary Rejection");
   assert.strictEqual(setup?.dir, "BUY");
-  assert.strictEqual(setup?.passed, false); // espace insuffisant pour les 8R après SL structurel
-  assert.ok(setup?.rejection.includes("espace libre"));
+  assert.strictEqual(setup?.passed, true); // TP1 2R et TP2 5R sont possibles ; TP3 reste facultatif si 8R ne sont pas disponibles.
+  assert.strictEqual(setup?.tps[2], null);
   // BUY : le SL doit se trouver sous la borne basse H1 (95), pas seulement sous la mèche M15.
   assert.ok((setup?.sl ?? 95) < 95, "SL structurel doit être sous la borne basse H1");
   const risk = (setup?.entry ?? 0) - (setup?.sl ?? 0);
   assert.ok(risk > 0);
   assert.ok(Math.abs(((setup?.tps[0] ?? 0) - (setup?.entry ?? 0)) / risk - 2) < 0.001, "TP1 doit viser 2R");
   assert.ok(Math.abs(((setup?.tps[1] ?? 0) - (setup?.entry ?? 0)) / risk - 5) < 0.001, "TP2 doit viser 5R");
-  assert.ok(Math.abs(((setup?.tps[2] ?? 0) - (setup?.entry ?? 0)) / risk - 8) < 0.001, "TP3 doit viser 8R");
+  assert.strictEqual(setup?.tps[2], null, "TP3 doit rester absent si l'espace structurel ne permet pas 8R");
 });
 
 
