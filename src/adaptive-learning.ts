@@ -34,7 +34,7 @@ export async function refreshAdaptiveLearning(env:Env){
     ORDER BY symbol,strategy,created_at`).all<{symbol:string;strategy:string;r_multiple:number;created_at:number}>();
   const resultRows=q.results??[];
   const groups=new Map<string,typeof resultRows>();
-  for(const row of resultRows{const key=row.symbol+'\u0000'+row.strategy;groups.set(key,[...(groups.get(key)??[]),row]);}
+  for(const row of resultRows){const key=row.symbol+'\u0000'+row.strategy;groups.set(key,[...(groups.get(key)??[]),row]);}
   const insights:AdaptiveInsight[]=[];
   for(const rows of groups.values()){
     const first=rows[0]; const insight=evaluateAdaptiveBucket(rows,first.symbol,first.strategy); insights.push(insight);
