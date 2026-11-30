@@ -5,7 +5,7 @@
 - Ajout d'une détection indépendante de continuation de tendance : biais H4/D1, SMA20/SMA50, pullback M15, reprise directionnelle et stop structurel derrière le swing.
 - Conservation des familles existantes : ICT/SMC (sweep, MSS, displacement, FVG), range/rejet, fakeout et breakout/retest.
 - Un candidat de range non exploitable ne bloque plus automatiquement les autres détecteurs.
-- Les objectifs restent calculés à 2R / 5R / 8R. Le contrôle final RR et le seuil de 82/100 restent obligatoires.
+- Les objectifs restent calculés à TP1 ≥ 2R et TP2 ≥ 5R obligatoires ; TP3 ≥ 8R facultatif selon l’espace structurel. Seuil de sélection : 70/100.
 - La limite globale d'une position Shadow est maintenant contrôlée au niveau central et dans l'INSERT conditionnel. Un setup autrement valide est classé `blocked_open_position` au lieu d'être confondu avec un rejet technique.
 - Les notes de rejet, de données périmées et d'erreur sont maintenant persistées dans `shadow_runs.note`.
 - Les historiques existants de `shadow_runs` sont conservés par une migration additive.
