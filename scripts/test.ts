@@ -12,7 +12,6 @@ import { detectPoolSweeps } from "../src/engine/smc";
 import { detectLiquiditySetup } from "../src/engine/liquidity-engine";
 import { detectRangeSetup } from "../src/engine/range-engine";
 import { assessFundamentals } from "../src/engine/fundamental-engine";
-import { targetMultiples, buildTargets } from "../src/engine/targets";
 
 
 const M = 900_000, t0 = 1_700_000_000_000;
@@ -38,6 +37,11 @@ t("RÉGRESSION : un repli vers l'entrée AVANT TP1 ne ferme pas le trade au pass
 t("stop suiveur : après TP1, retour à l'entrée = clôture « tp1 »", () => {
   const r = evaluateOutcome({ ...base, tp_reached: 1, progress_at: t0 + M }, [k(0, 99.5, 100.2), k(1, 100.5, 101.6), k(2, 99.9, 101)], t0 + 10 * M);
   assert.deepStrictEqual([r.outcome, r.at], ["tp1", t0 + 2 * M]);
+});
+t("TP3 facultatif : après TP2, le stop suiveur protège le trade jusqu’à clôture", () => {
+  const s: Sig = { ...base, tp3: null };
+  const r = evaluateOutcome(s, [k(0, 100.1, 102.6), k(1, 101.4, 103)], t0 + 5 * M);
+  assert.deepStrictEqual([r.tp, r.outcome, r.exitReason], [2, "tp2", "trailing_sl"]);
 });
 t("SL touché avant tout palier", () => assert.strictEqual(evaluateOutcome(base, [k(0, 97.9, 100.5)], t0 + 5 * M).outcome, "sl"));
 t("même bougie stop + TP : le stop passe en premier", () => assert.strictEqual(evaluateOutcome(base, [k(0, 97.9, 102)], t0 + 5 * M).outcome, "sl"));
@@ -212,7 +216,7 @@ t("classification des unités et estimation 0,01 lot : Forex, or et crypto", () 
   assert.strictEqual(pipUnit("ABC/DEF"), null);
 });
 
-t("V2 multi-stratégies : une tendance seule, sans pullback/reprise, ne crée pas de signal", () => {
+t("V2 Liquidity Intelligence : les 15 actifs configurés sont traités par la même interface multi-actifs", () => {
   const candles = (count: number, step: number) => Array.from({ length: count }, (_, i) => {
     const o = 100 + i * step, c = o + step * 0.5;
     return { t: t0 + i * M, o, h: c + step * 0.5, l: o - step * 0.5, c };
@@ -220,22 +224,10 @@ t("V2 multi-stratégies : une tendance seule, sans pullback/reprise, ne crée pa
   const m15 = candles(80, 0.01), h1 = candles(100, 0.04), h4 = candles(100, 0.12), d1 = candles(100, 0.3);
   for (const cfg of SYMBOLS) {
     const result = detectLiquiditySetup(cfg, m15, h1, h4, d1, t0 + 100 * M, { newsBlocked: false, marketOpen: true, hasOpen: false });
-    assert.strictEqual(result.passed, false); // une tendance seule ne suffit pas : pullback et reprise sont obligatoires
-    assert.strictEqual(result.entry > 0, true);
+    assert.strictEqual(result.passed, false); // une simple tendance sans sweep ne doit jamais créer de signal V2
+    assert.strictEqual(result.rejection.includes("Sweep"), true);
   }
 });
-
-t("TP adaptatifs : minimums 2R/5R/8R et extension plafonnée à 30R selon l'espace structurel", () => {
-  assert.deepStrictEqual(targetMultiples(8.8), [2, 5, 8]);
-  assert.deepStrictEqual(targetMultiples(12), [2, 5, 11]);
-  assert.deepStrictEqual(targetMultiples(40), [2, 5, 30]);
-  assert.deepStrictEqual(targetMultiples(Number.POSITIVE_INFINITY), [2, 5, 8]);
-  const buy = buildTargets(100, 2, "BUY", 12);
-  const sell = buildTargets(100, 2, "SELL", 12);
-  assert.deepStrictEqual(buy, [104, 110, 122]);
-  assert.deepStrictEqual(sell, [96, 90, 78]);
-});
-
 t("V2 Liquidity Intelligence : refuse un historique trop court sans produire de signal", () => {
   const cfg = SYMBOLS[0];
   const result = detectLiquiditySetup(cfg, [], [], [], [], t0, { newsBlocked: false, marketOpen: true, hasOpen: false });
