@@ -4,6 +4,7 @@ import { V2_MIN_SCORE } from "./config";
 import { detectCRT, getAsianRange, getKillzone, sweptAsianRange } from "./ictcrt";
 import { assessFundamentals } from "./fundamental-engine";
 import { detectRangeSetups, rangeRegimeDiagnostic } from "./range-engine";
+import { detectBreakoutRetest, detectFalseBreakout } from "./breakout-engine";
 
 export interface LiquiditySetup {
   dir: Dir;
@@ -310,23 +311,40 @@ export function detectLiquiditySetup(
   const rangeNames = new Set<string>();
   for (const candidate of rangeSetups) {
     rangeNames.add(candidate.strategy);
-    if (candidate.passed) independentCandidates.push(candidate);
-    else independentDiagnostics.push(`EVAL[${candidate.strategy}] : rejet — ${candidate.rejection}`);
+    if (candidate.passed) {
+      independentCandidates.push(candidate);
+      independentDiagnostics.push(`EVAL[${candidate.strategy}] : candidat technique valide (score ${candidate.score}/100).`);
+    } else independentDiagnostics.push(`EVAL[${candidate.strategy}] : rejet — ${candidate.rejection}`);
   }
   if (!rangeNames.has("Range Boundary Rejection")) independentDiagnostics.push(`EVAL[Range Boundary Rejection] : Range : non déclenché — ${rangeRegimeDiagnostic(h1)}`);
-  if (!rangeNames.has("Range Breakout + Retest")) independentDiagnostics.push("EVAL[Breakout + Retest] : aucune cassure H1 qualifiée avec retest M15 confirmé.");
-  if (!rangeNames.has("Range Fakeout + Sweep + Reclaim")) independentDiagnostics.push("EVAL[False Breakout] : aucune fausse cassure M15 avec réintégration confirmée.");
+  if (!rangeNames.has("Range Breakout + Retest")) independentDiagnostics.push(`EVAL[Range Breakout + Retest] : variante Range non déclenchée — ${rangeRegimeDiagnostic(h1)}`);
+  if (!rangeNames.has("Range Fakeout + Sweep + Reclaim")) independentDiagnostics.push(`EVAL[Range False Breakout] : variante Range non déclenchée — ${rangeRegimeDiagnostic(h1)}`);
+  // Deux moteurs autonomes : aucun ne dépend de la qualification préalable d'un range.
+  const breakout = detectBreakoutRetest(cfg, m15, h1, now, context);
+  if (breakout) {
+    if (breakout.passed) independentCandidates.push(breakout);
+    else independentDiagnostics.push(`EVAL[Breakout + Retest indépendant] : rejet — ${breakout.rejection}`);
+  } else independentDiagnostics.push("EVAL[Breakout + Retest indépendant] : aucune cassure d'un swing H1 suivie d'un retest et d'une confirmation M15.");
+  const falseBreakout = detectFalseBreakout(cfg, m15, h1, now, context);
+  if (falseBreakout) {
+    if (falseBreakout.passed) independentCandidates.push(falseBreakout);
+    else independentDiagnostics.push(`EVAL[False Breakout indépendant] : rejet — ${falseBreakout.rejection}`);
+  } else independentDiagnostics.push("EVAL[False Breakout indépendant] : aucun sweep d'extrême H1 suivi d'une réintégration M15 confirmée.");
 
   // Continuation de tendance sans obligation de sweep/MSS/FVG.
   const continuation = detectTrendContinuation(cfg, m15, h1, h4, d1, now, context);
-  if (continuation?.passed) independentCandidates.push(continuation);
-  else if (continuation) independentDiagnostics.push(`EVAL[Trend Continuation] : Continuation : rejet — ${continuation.rejection}`);
+  if (continuation?.passed) {
+    independentCandidates.push(continuation);
+    independentDiagnostics.push(`EVAL[Trend Continuation] : candidat technique valide (score ${continuation.score}/100).`);
+  } else if (continuation) independentDiagnostics.push(`EVAL[Trend Continuation] : Continuation : rejet — ${continuation.rejection}`);
 
   // CRT est une famille autonome : elle peut fournir un candidat sans exiger le
   // sweep de pivot/MSS propre à la famille ICT Liquidity Sweep.
   const crtSetup = detectCRTSetup(m15, h1, h4, d1, now, context);
-  if (crtSetup?.passed) independentCandidates.push(crtSetup);
-  else if (crtSetup) independentDiagnostics.push(`EVAL[ICT CRT] : rejet — ${crtSetup.rejection}`);
+  if (crtSetup?.passed) {
+    independentCandidates.push(crtSetup);
+    independentDiagnostics.push(`EVAL[ICT CRT] : candidat technique valide (score ${crtSetup.score}/100).`);
+  } else if (crtSetup) independentDiagnostics.push(`EVAL[ICT CRT] : rejet — ${crtSetup.rejection}`);
   else independentDiagnostics.push("EVAL[ICT CRT] : aucun sweep/réintégration CRT valide détecté.");
 
   const bias = htfBias(h4, d1);
@@ -446,6 +464,7 @@ export function detectLiquiditySetup(
       strategy: "Liquidity Sweep + MSS + confirmation displacement/FVG",
       reasons, passed: gates.every(g => g.ok), rejection: rejection || "Setup V2 validé."
     };
+    if (liquidityCandidate.passed) independentDiagnostics.push(`EVAL[ICT Sweep / Liquidity] : candidat technique valide (score ${liquidityCandidate.score}/100).`);
   }
 
   const candidates = [...independentCandidates, ...(liquidityCandidate?.passed ? [liquidityCandidate] : [])];
