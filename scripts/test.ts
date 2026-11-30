@@ -228,6 +228,9 @@ t("V2 Liquidity Intelligence : les 15 actifs configurés sont traités par la m�
     assert.strictEqual(result.rejection.includes("ICT Sweep"), true);
     assert.strictEqual(result.rejection.includes("Range :"), true);
     assert.strictEqual(result.rejection.includes("Continuation :"), true);
+    assert.strictEqual(result.rejection.includes("Breakout + Retest"), true);
+    assert.strictEqual(result.rejection.includes("False Breakout"), true);
+    assert.strictEqual(result.rejection.includes("ICT CRT"), true);
   }
 });
 
