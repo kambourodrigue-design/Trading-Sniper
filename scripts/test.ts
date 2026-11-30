@@ -13,6 +13,7 @@ import { detectLiquiditySetup, detectTrendContinuation } from "../src/engine/liq
 import { detectBreakoutRetest, detectFalseBreakout } from "../src/engine/breakout-engine";
 import { detectRangeSetup, rangeRegimeDiagnostic } from "../src/engine/range-engine";
 import { assessFundamentals } from "../src/engine/fundamental-engine";
+import { rankShadowCandidates } from "../src/engine/shadow-selection";
 
 
 const M = 900_000, t0 = 1_700_000_000_000;
@@ -284,6 +285,16 @@ t("V2 Continuation : conserve un score partiel quand le pullback manque", () => 
   assert.strictEqual(setup?.passed, false);
   assert.strictEqual(setup?.score, 40);
   assert.ok(setup?.rejection.includes("pullback M15"));
+});
+
+
+t("V2 Shadow : classe globalement les candidats multi-actifs par score final puis score technique", () => {
+  const ranked = rankShadowCandidates([
+    { symbol: "XAU/USD", score: 82, rawScore: 90 },
+    { symbol: "EUR/USD", score: 88, rawScore: 85 },
+    { symbol: "GBP/USD", score: 88, rawScore: 92 },
+  ]);
+  assert.deepStrictEqual(ranked.map(x => x.symbol), ["GBP/USD", "EUR/USD", "XAU/USD"]);
 });
 
 t("V2 Liquidity Intelligence : refuse un historique trop court sans produire de signal", () => {
