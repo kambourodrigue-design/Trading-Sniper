@@ -223,23 +223,33 @@ export function detectLiquiditySetup(
   const a15 = atr(m15), aH1 = atr(h1);
   if (!(a15 > 0) || !(aH1 > 0) || !(price > 0)) return fail("BUY", 0, [], "ATR ou prix invalide.");
 
-  // Chaque famille est évaluée indépendamment : un range non exploitable ne bloque
-  // pas une éventuelle continuation ou un setup de liquidité valide.
+  // Chaque famille est évaluée indépendamment. On conserve aussi les évaluations
+  // rejetées afin que le journal explique précisément pourquoi chaque stratégie échoue.
   const rangeSetup = detectRangeSetup(cfg, m15, h1, now, context);
-  // Évaluer les stratégies indépendantes avant de choisir le meilleur candidat.
-  const independentCandidates: LiquiditySetup[] = [];
-  if (rangeSetup?.passed) independentCandidates.push(rangeSetup);
-
-  // Continuation de tendance sans obligation de sweep/MSS/FVG.
   const continuation = detectTrendContinuation(cfg, m15, h1, h4, d1, now, context);
-  if (continuation?.passed) independentCandidates.push(continuation);
+  const independentEvaluations: Array<{ name: string; setup: LiquiditySetup }> = [];
+  if (rangeSetup) independentEvaluations.push({ name: "Range", setup: rangeSetup });
+  if (continuation) independentEvaluations.push({ name: "Continuation", setup: continuation });
+  const independentCandidates = independentEvaluations.filter(x => x.setup.passed).map(x => x.setup);
 
   const bias = htfBias(h4, d1);
   const p15 = pivots(m15, 2);
   const sweep = latestSweep(m15, p15, a15);
   if (!sweep) {
     if (independentCandidates.length) return independentCandidates.sort((a,b) => b.score-a.score)[0];
-    return fail(bias === "SELL" ? "SELL" : "BUY", 0, ["Aucun sweep récent confirmé."], "Aucun setup indépendant valide ; sweep de liquidité absent.");
+    const rejected = independentEvaluations.filter(x => !x.setup.passed);
+    if (rejected.length) {
+      const best = [...rejected].sort((a,b) => b.setup.score-a.setup.score)[0].setup;
+      const details = [
+        rangeSetup ? `Range [${rangeSetup.strategy}] : ${rangeSetup.passed ? "candidat validé" : rangeSetup.rejection || "setup non validé"}` : "Range : aucun setup détecté.",
+        continuation ? `Continuation [${continuation.strategy}] : ${continuation.passed ? "candidat validé" : continuation.rejection || "setup non validé"}` : "Continuation : aucun setup détecté.",
+        "ICT Sweep : aucun sweep récent confirmé (famille évaluée séparément)",
+      ];
+      return { ...best, rejection: details.join(" | ").slice(0, 480) };
+    }
+    return fail(bias === "SELL" ? "SELL" : "BUY", 0,
+      ["Range : aucun setup détecté.", "Continuation : aucun setup détecté.", "ICT Sweep : aucun sweep récent confirmé."],
+      "Range : aucun setup détecté. | Continuation : aucun setup détecté. | ICT Sweep : aucun sweep récent confirmé.");
   }
   const dir = sweep.dir;
   const reasons: string[] = [];
@@ -322,5 +332,18 @@ export function detectLiquiditySetup(
   };
   const candidates = [...independentCandidates, ...(liquidityCandidate.passed ? [liquidityCandidate] : [])];
   if (candidates.length) return candidates.sort((a,b) => b.score-a.score)[0];
-  return liquidityCandidate;
+
+  // Aucun candidat validé : retourner le rejet le plus avancé, mais conserver
+  // les motifs de toutes les familles réellement évaluées (pas seulement le sweep).
+  const failed = [
+    ...independentEvaluations.filter(x => !x.setup.passed).map(x => ({ name: x.name, setup: x.setup })),
+    { name: "ICT Sweep", setup: liquidityCandidate },
+  ];
+  const best = [...failed].sort((a,b) => b.setup.score-a.setup.score)[0].setup;
+  const details = [
+    rangeSetup ? `Range [${rangeSetup.strategy}] : ${rangeSetup.passed ? "candidat validé mais non retenu" : rangeSetup.rejection || "setup non validé"}` : "Range : aucun setup détecté.",
+    continuation ? `Continuation [${continuation.strategy}] : ${continuation.passed ? "candidat validé mais non retenu" : continuation.rejection || "setup non validé"}` : "Continuation : aucun setup détecté.",
+    `ICT Sweep [${liquidityCandidate.strategy}] : ${liquidityCandidate.rejection || "setup non validé"}`,
+  ];
+  return { ...best, rejection: details.join(" | ").slice(0, 480) };
 }
