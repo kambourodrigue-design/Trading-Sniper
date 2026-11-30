@@ -65,7 +65,7 @@ export async function runShadowEngine(env: Env, opts: { force?: boolean; symbol?
       const rrValid = targetR.length === 3 && targetR[0] >= 2 && targetR[1] >= 5 && (setup.tps[2] == null || targetR[2] >= 8);
       const hasOpenPosition = (open?.n ?? 0) > 0;
       const finalPassed = setup.passed && rrValid && finalScore >= V2_MIN_SCORE && !(fundamental?.veto ?? false) && !hasOpenPosition;
-      if (setup.passed && !rrValid) setup.rejection = `Objectifs insuffisants après arrondi : TP1 ${targetR[0]?.toFixed(2)}R / TP2 ${targetR[1]?.toFixed(2)}R${setup.tps[2] == null ? "" : ` / TP3 ${targetR[2]?.toFixed(2)}R`} ; minimum TP1 2R et TP2 5R${setup.tps[2] == null ? "" : " ; TP3 8R si proposé"}.`;
+      if (setup.passed && !rrValid) setup.rejection = `Objectifs insuffisants après arrondi : TP1 ${targetR[0]?.toFixed(2)}R / TP2 ${targetR[1]?.toFixed(2)}R${setup.tps[2] == null ? "" : ` / TP3 ${targetR[2]?.toFixed(2)}R`} ; minimum TP1 2R et TP2 5R${setup.tps[2] == null ? "" : " ; TP3 8R à 30R si la structure le permet"}.`;
       if (fundamental) setup.reasons.push(fundamental.summary);
       if (!finalPassed) {
         const note = hasOpenPosition && setup.passed && rrValid && finalScore >= V2_MIN_SCORE && !(fundamental?.veto ?? false)
@@ -74,7 +74,7 @@ export async function runShadowEngine(env: Env, opts: { force?: boolean; symbol?
             (setup.passed && !rrValid ? setup.rejection : setup.passed && finalScore < V2_MIN_SCORE ? `Score final ${finalScore}/100 inférieur au seuil V2 ${V2_MIN_SCORE}/100.` : setup.rejection || "Aucun setup V2 validé.");
         const status = hasOpenPosition && setup.passed && rrValid && finalScore >= V2_MIN_SCORE && !(fundamental?.veto ?? false) ? "blocked_open_position" : "rejected";
         results.push({symbol:s.symbol,status,score:finalScore,note});
-        await env.DB.prepare("INSERT OR IGNORE INTO shadow_runs(symbol,bucket_hour,status,score,created_at,note) VALUES(?,?,?,?,?,?)").bind(s.symbol,bucket,status,finalScore,Math.floor(now/1000),note.slice(0,500)).run();
+        await env.DB.prepare("INSERT OR IGNORE INTO shadow_runs(symbol,bucket_hour,status,score,created_at,note) VALUES(?,?,?,?,?,?)").bind(s.symbol,bucket,status,finalScore,Math.floor(now/1000),note.slice(0,1800)).run();
         continue;
       }
       const id = newId();

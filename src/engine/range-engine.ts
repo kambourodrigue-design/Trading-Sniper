@@ -220,7 +220,7 @@ function buildRangeSetup(
     : structuralExtreme + riskBuffer;
   const risk = Math.abs(price - sl);
   const riskAtr = risk / a15;
-  if (!(risk > 0) || riskAtr < 0.25 || riskAtr > 2.0) {
+  if (!(risk > 0) || riskAtr < 0.40 || riskAtr > 2.50) {
     return result(dir, score, price, sl, [0, 0, 0], strategy, reasons, false,
       `Risque invalide pour le setup de range (${riskAtr.toFixed(2)} ATR M15).`);
   }
@@ -252,10 +252,11 @@ function buildRangeSetup(
   if (!context.newsBlocked) { score += 5; reasons.push("Aucune fenêtre de news bloquante"); }
   if (context.marketOpen) score += 5;
 
-  // TP1 et TP2 sont requis ; TP3 reste facultatif si la structure offre au moins 8,8R.
+  // TP1 ≥ 2R et TP2 ≥ 5R sont requis ; TP3 vise 8R ou 30R si la structure offre cet espace.
   const sg = dir === "BUY" ? 1 : -1;
   const round = (v:number) => Number(v.toFixed(Math.abs(price) >= 1000 ? 2 : Math.abs(price) >= 10 ? 3 : 5));
-  const tps: [number, number, number | null] = [round(price + sg * risk * 2), round(price + sg * risk * 5), roomR >= 8.8 ? round(price + sg * risk * 8) : null];
+  const tp3R = roomR >= 30.8 ? 30 : roomR >= 8.8 ? 8 : null;
+  const tps: [number, number, number | null] = [round(price + sg * risk * 2), round(price + sg * risk * 5), tp3R === null ? null : round(price + sg * risk * tp3R)];
 
   const gates = [
     { ok: score >= V2_MIN_SCORE, label: `score ≥ ${V2_MIN_SCORE}/100` },
@@ -268,27 +269,38 @@ function buildRangeSetup(
     tps, strategy, reasons, gates.every(x => x.ok), rejection || "Setup de range V2 validé.");
 }
 
+/**
+ * Retourne chaque setup de la famille Range comme candidat séparé.
+ * Breakout/Retest et False Breakout ne dépendent pas de la réussite du rejet de borne.
+ * Ils partagent uniquement la qualification préalable des bornes H1.
+ */
+export function detectRangeSetups(
+  cfg: SymbolCfg, m15: Candle[], h1: Candle[], now: number, context: RangeContext
+): RangeSetup[] {
+  if (m15.length < 20 || h1.length < 35) return [];
+  const bounds = classifyRange(h1);
+  if (!bounds) return [];
+  const last = m15[m15.length - 1];
+  const a15 = atr(m15);
+  if (!(a15 > 0)) return [];
+  const current = h1[h1.length - 1];
+  const breakout = (bounds as RangeBounds & { breakout?: Dir }).breakout;
+  const fakeout = (last.l < bounds.low - 0.10 * a15 && last.c > bounds.low) ||
+    (last.h > bounds.high + 0.10 * a15 && last.c < bounds.high);
+  const inRange = current.c >= bounds.low && current.c <= bounds.high;
+  const candidates: RangeSetup[] = [];
+
+  // Les trois familles sont construites séparément et chacune conserve son propre rejet.
+  if (breakout) candidates.push(buildRangeSetup("breakout", cfg, m15, h1, bounds, now, context));
+  if (fakeout) candidates.push(buildRangeSetup("fakeout", cfg, m15, h1, bounds, now, context));
+  if (!breakout && !fakeout && inRange) candidates.push(buildRangeSetup("range", cfg, m15, h1, bounds, now, context));
+  return candidates;
+}
+
+/** Compatibilité avec les appels historiques : renvoie le meilleur candidat Range. */
 export function detectRangeSetup(
   cfg: SymbolCfg, m15: Candle[], h1: Candle[], now: number, context: RangeContext
 ): RangeSetup | null {
-  if (m15.length < 20 || h1.length < 35) return null;
-  const bounds = classifyRange(h1);
-  if (!bounds) return null;
-  const current = h1[h1.length - 1];
-  const breakout = (bounds as RangeBounds & { breakout?: Dir }).breakout;
-  const last = m15[m15.length - 1];
-  const a15 = atr(m15);
-  if (!(a15 > 0)) return null;
-
-  if (breakout) {
-    const setup = buildRangeSetup("breakout", cfg, m15, h1, bounds, now, context);
-    // Si le prix a cassé H1, la logique de range/mean-reversion ne doit pas se déclencher.
-    return setup;
-  }
-  const fakeout = last.l < bounds.low - 0.10 * a15 && last.c > bounds.low ||
-    last.h > bounds.high + 0.10 * a15 && last.c < bounds.high;
-  const inRange = current.c >= bounds.low && current.c <= bounds.high;
-  if (fakeout) return buildRangeSetup("fakeout", cfg, m15, h1, bounds, now, context);
-  if (inRange) return buildRangeSetup("range", cfg, m15, h1, bounds, now, context);
-  return null;
+  const candidates = detectRangeSetups(cfg, m15, h1, now, context);
+  return candidates.sort((a, b) => Number(b.passed) - Number(a.passed) || b.score - a.score)[0] ?? null;
 }
