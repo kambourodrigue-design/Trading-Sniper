@@ -144,30 +144,35 @@ export function detectTrendContinuation(
   cfg: SymbolCfg, m15: Candle[], h1: Candle[], h4: Candle[], d1: Candle[], now: number,
   context: { newsBlocked: boolean; marketOpen: boolean }
 ): LiquiditySetup | null {
-  if (m15.length < 55 || h1.length < 60 || h4.length < 60 || d1.length < 60) return null;
-  const price = m15[m15.length - 1].c;
+  const price = m15[m15.length - 1]?.c ?? h1[h1.length - 1]?.c ?? 0;
+  const fail = (reason: string): LiquiditySetup => ({
+    dir: "BUY", score: 0, entry: price, sl: 0, tps: [0, 0, 0],
+    strategy: "Trend Continuation + SMA20 Pullback + M15 Reclaim",
+    reasons: [`Continuation non validée : ${reason}`], passed: false, rejection: reason
+  });
+  if (m15.length < 55 || h1.length < 60 || h4.length < 60 || d1.length < 60) return fail("historique insuffisant pour M15/H1/H4/D1");
   const last = m15[m15.length - 1];
   const a15 = atr(m15);
-  if (!(a15 > 0) || !(price > 0)) return null;
+  if (!(a15 > 0) || !(price > 0)) return fail("ATR M15 ou prix invalide");
   const bias = htfBias(h4, d1);
-  if (bias === "NEUTRAL") return null;
+  if (bias === "NEUTRAL") return fail("biais H4/D1 neutre ou contradictoire");
   const dir: Dir = bias;
   const ma20 = smaClose(m15, 20), ma50 = smaClose(m15, 50);
-  if (!Number.isFinite(ma20) || !Number.isFinite(ma50)) return null;
+  if (!Number.isFinite(ma20) || !Number.isFinite(ma50)) return fail("moyennes SMA20/SMA50 indisponibles");
   const trendAligned = dir === "BUY" ? ma20 > ma50 && price > ma50 : ma20 < ma50 && price < ma50;
-  if (!trendAligned) return null;
+  if (!trendAligned) return fail("tendance M15 non alignée avec le biais H4/D1 et les SMA20/SMA50");
 
   const recent = m15.slice(-7, -1);
   const pullback = dir === "BUY"
     ? recent.some(x => x.l <= ma20 + 0.25 * a15 && x.l >= ma50 - 0.35 * a15) && last.c > ma20
     : recent.some(x => x.h >= ma20 - 0.25 * a15 && x.h <= ma50 + 0.35 * a15) && last.c < ma20;
-  if (!pullback) return null;
+  if (!pullback) return fail("pullback M15 vers SMA20 non confirmé");
   const range = last.h - last.l;
   const body = Math.abs(last.c - last.o);
   const confirmation = range > 0 && body >= 0.35 * a15 && body / range >= 0.55 &&
     (dir === "BUY" ? last.c > last.o && (last.h - last.c) / range <= 0.30
       : last.c < last.o && (last.c - last.l) / range <= 0.30);
-  if (!confirmation) return null;
+  if (!confirmation) return fail("bougie de reprise M15 non confirmée");
 
   const swing = m15.slice(-7, -1);
   const extreme = dir === "BUY" ? Math.min(...swing.map(x => x.l)) : Math.max(...swing.map(x => x.h));
@@ -175,7 +180,7 @@ export function detectTrendContinuation(
   const rawSl = dir === "BUY" ? extreme - buffer : extreme + buffer;
   const risk = Math.abs(price - rawSl);
   const riskAtr = risk / a15;
-  if (!(risk > 0) || riskAtr < 0.40 || riskAtr > 2.50) return null;
+  if (!(risk > 0) || riskAtr < 0.40 || riskAtr > 2.50) return fail(`distance SL invalide (${riskAtr.toFixed(2)} ATR M15)`);
 
   const p15 = pivots(m15, 2);
   const obstacles = [...p15, ...pivots(h1, 3)].filter(p => dir === "BUY" ? p.isHigh && p.price > price : !p.isHigh && p.price < price).map(p => p.price);
@@ -223,33 +228,29 @@ export function detectLiquiditySetup(
   const a15 = atr(m15), aH1 = atr(h1);
   if (!(a15 > 0) || !(aH1 > 0) || !(price > 0)) return fail("BUY", 0, [], "ATR ou prix invalide.");
 
-  // Chaque famille est évaluée indépendamment. On conserve aussi les évaluations
-  // rejetées afin que le journal explique précisément pourquoi chaque stratégie échoue.
+  // Chaque famille est évaluée indépendamment. Les rejets de Range et Continuation
+  // sont conservés, même lorsqu'aucun candidat n'est validé, pour éviter un faux
+  // diagnostic global « sweep absent » qui masquerait les autres filtres.
   const rangeSetup = detectRangeSetup(cfg, m15, h1, now, context);
+  const independentCandidates: LiquiditySetup[] = [];
+  const independentDiagnostics: string[] = [];
+  if (rangeSetup?.passed) independentCandidates.push(rangeSetup);
+  else if (rangeSetup) independentDiagnostics.push(`Range (${rangeSetup.strategy}) : ${rangeSetup.rejection}`);
+  else independentDiagnostics.push("Range : aucun régime H1 qualifié (largeur, tests des bornes et compression non réunis)");
+
+  // Continuation de tendance sans obligation de sweep/MSS/FVG.
   const continuation = detectTrendContinuation(cfg, m15, h1, h4, d1, now, context);
-  const independentEvaluations: Array<{ name: string; setup: LiquiditySetup }> = [];
-  if (rangeSetup) independentEvaluations.push({ name: "Range", setup: rangeSetup });
-  if (continuation) independentEvaluations.push({ name: "Continuation", setup: continuation });
-  const independentCandidates = independentEvaluations.filter(x => x.setup.passed).map(x => x.setup);
+  if (continuation?.passed) independentCandidates.push(continuation);
+  else if (continuation) independentDiagnostics.push(`Continuation : ${continuation.rejection}`);
 
   const bias = htfBias(h4, d1);
   const p15 = pivots(m15, 2);
   const sweep = latestSweep(m15, p15, a15);
   if (!sweep) {
     if (independentCandidates.length) return independentCandidates.sort((a,b) => b.score-a.score)[0];
-    const rejected = independentEvaluations.filter(x => !x.setup.passed);
-    if (rejected.length) {
-      const best = [...rejected].sort((a,b) => b.setup.score-a.setup.score)[0].setup;
-      const details = [
-        rangeSetup ? `Range [${rangeSetup.strategy}] : ${rangeSetup.passed ? "candidat validé" : rangeSetup.rejection || "setup non validé"}` : "Range : aucun setup détecté.",
-        continuation ? `Continuation [${continuation.strategy}] : ${continuation.passed ? "candidat validé" : continuation.rejection || "setup non validé"}` : "Continuation : aucun setup détecté.",
-        "ICT Sweep : aucun sweep récent confirmé (famille évaluée séparément)",
-      ];
-      return { ...best, rejection: details.join(" | ").slice(0, 480) };
-    }
-    return fail(bias === "SELL" ? "SELL" : "BUY", 0,
-      ["Range : aucun setup détecté.", "Continuation : aucun setup détecté.", "ICT Sweep : aucun sweep récent confirmé."],
-      "Range : aucun setup détecté. | Continuation : aucun setup détecté. | ICT Sweep : aucun sweep récent confirmé.");
+    const bestScore = Math.max(rangeSetup?.score ?? 0, continuation?.score ?? 0);
+    independentDiagnostics.push("ICT Sweep : aucun sweep récent confirmé");
+    return fail(bias === "SELL" ? "SELL" : "BUY", bestScore, independentDiagnostics, independentDiagnostics.join(" ; ").slice(0, 480));
   }
   const dir = sweep.dir;
   const reasons: string[] = [];
@@ -332,18 +333,8 @@ export function detectLiquiditySetup(
   };
   const candidates = [...independentCandidates, ...(liquidityCandidate.passed ? [liquidityCandidate] : [])];
   if (candidates.length) return candidates.sort((a,b) => b.score-a.score)[0];
-
-  // Aucun candidat validé : retourner le rejet le plus avancé, mais conserver
-  // les motifs de toutes les familles réellement évaluées (pas seulement le sweep).
-  const failed = [
-    ...independentEvaluations.filter(x => !x.setup.passed).map(x => ({ name: x.name, setup: x.setup })),
-    { name: "ICT Sweep", setup: liquidityCandidate },
-  ];
-  const best = [...failed].sort((a,b) => b.setup.score-a.setup.score)[0].setup;
-  const details = [
-    rangeSetup ? `Range [${rangeSetup.strategy}] : ${rangeSetup.passed ? "candidat validé mais non retenu" : rangeSetup.rejection || "setup non validé"}` : "Range : aucun setup détecté.",
-    continuation ? `Continuation [${continuation.strategy}] : ${continuation.passed ? "candidat validé mais non retenu" : continuation.rejection || "setup non validé"}` : "Continuation : aucun setup détecté.",
-    `ICT Sweep [${liquidityCandidate.strategy}] : ${liquidityCandidate.rejection || "setup non validé"}`,
-  ];
-  return { ...best, rejection: details.join(" | ").slice(0, 480) };
+  const allDiagnostics = [...independentDiagnostics, `ICT Sweep : ${liquidityCandidate.rejection || "setup non validé"}`];
+  liquidityCandidate.reasons.push(...independentDiagnostics);
+  liquidityCandidate.rejection = allDiagnostics.join(" ; ").slice(0, 480);
+  return liquidityCandidate;
 }
