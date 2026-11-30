@@ -9,8 +9,8 @@ import { PROFILES } from "../src/engine/config";
 import { detectCRT, getKillzone, detectBreakerBlocks, getAsianRange, sweptAsianRange } from "../src/engine/ictcrt";
 import { pipUnit, estimatedUsd } from "../src/lib/telegram";
 import { detectPoolSweeps } from "../src/engine/smc";
-import { detectLiquiditySetup } from "../src/engine/liquidity-engine";
-import { detectRangeSetup } from "../src/engine/range-engine";
+import { detectLiquiditySetup, detectTrendContinuation } from "../src/engine/liquidity-engine";
+import { detectRangeSetup, rangeRegimeDiagnostic } from "../src/engine/range-engine";
 import { assessFundamentals } from "../src/engine/fundamental-engine";
 
 
@@ -224,12 +224,30 @@ t("V2 Liquidity Intelligence : les 15 actifs configurés sont traités par la m�
   const m15 = candles(80, 0.01), h1 = candles(100, 0.04), h4 = candles(100, 0.12), d1 = candles(100, 0.3);
   for (const cfg of SYMBOLS) {
     const result = detectLiquiditySetup(cfg, m15, h1, h4, d1, t0 + 100 * M, { newsBlocked: false, marketOpen: true, hasOpen: false });
-    assert.strictEqual(result.passed, false); // fixture sans setup indépendant validé
+    assert.strictEqual(result.passed, false); // une simple tendance sans confirmation ne crée pas de signal
+    assert.strictEqual(result.rejection.includes("ICT Sweep"), true);
     assert.strictEqual(result.rejection.includes("Range :"), true);
     assert.strictEqual(result.rejection.includes("Continuation :"), true);
-    assert.strictEqual(result.rejection.includes("ICT Sweep :"), true);
   }
 });
+
+t("V2 Continuation : conserve un score partiel quand le pullback manque", () => {
+  const trend = (count: number, step: number, amplitude: number, interval = M) =>
+    Array.from({ length: count }, (_, i) => {
+      const c = 100 + i * step + Math.sin(i * Math.PI / 6) * amplitude;
+      return { t: t0 + i * interval, o: c - 0.02, h: c + 0.1, l: c - 0.1, c };
+    });
+  const m15 = trend(80, 0.05, 0.005);
+  const h1 = trend(100, 0.2, 0.04, 3_600_000);
+  const h4 = trend(100, 0.1, 0.5, 4 * 3_600_000);
+  const d1 = trend(100, 0.3, 1.5, 24 * 3_600_000);
+  const setup = detectTrendContinuation(SYMBOLS[0], m15, h1, h4, d1, t0 + 100 * M,
+    { newsBlocked: false, marketOpen: true });
+  assert.strictEqual(setup?.passed, false);
+  assert.strictEqual(setup?.score, 40);
+  assert.ok(setup?.rejection.includes("pullback M15"));
+});
+
 t("V2 Liquidity Intelligence : refuse un historique trop court sans produire de signal", () => {
   const cfg = SYMBOLS[0];
   const result = detectLiquiditySetup(cfg, [], [], [], [], t0, { newsBlocked: false, marketOpen: true, hasOpen: false });
@@ -252,7 +270,7 @@ t("V2 Range Intelligence : détecte un range multi-actifs et un rejet propre sur
     return { t: t0 + 75 * 3_600_000 + i * M, o, h, l, c };
   });
   const setup = detectRangeSetup(SYMBOLS[1], m15, h1, t0 + 90 * 3_600_000,
-    { newsBlocked: false, marketOpen: true, hasOpen: false });
+    { newsBlocked: false, marketOpen: true });
   assert.strictEqual(setup?.strategy, "Range Boundary Rejection");
   assert.strictEqual(setup?.dir, "BUY");
   assert.strictEqual(setup?.passed, false); // espace insuffisant pour les 8R après SL structurel
@@ -266,9 +284,32 @@ t("V2 Range Intelligence : détecte un range multi-actifs et un rejet propre sur
   assert.ok(Math.abs(((setup?.tps[2] ?? 0) - (setup?.entry ?? 0)) / risk - 8) < 0.001, "TP3 doit viser 8R");
 });
 
+
+t("V2 Range : l'absence de compression n'est plus un verrou si la structure H1 est valide", () => {
+  const h1 = Array.from({ length: 60 }, (_, i) => {
+    let o = 100, c = 100.1, h = 100.5, l = 99.5;
+    if ([36, 42, 48].includes(i)) h = 105;
+    if ([39, 45, 51].includes(i)) l = 95;
+    if (i >= 52 && i <= 58) { h = 101.5; l = 98.5; }
+    if (i === 59) { o = 96; c = 96.2; h = 96.5; l = 95.5; }
+    return { t: t0 + 15 * 3_600_000 + i * 3_600_000, o, h, l, c };
+  });
+  const m15 = Array.from({ length: 60 }, (_, i) => {
+    let o = 96, c = 96.1, h = 96.4, l = 95.7;
+    if (i === 59) { o = 95.7; c = 96.2; h = 96.4; l = 95.3; }
+    return { t: t0 + 75 * 3_600_000 + i * M, o, h, l, c };
+  });
+  const diagnostic = rangeRegimeDiagnostic(h1);
+  assert.ok(diagnostic.includes("sans compression"), diagnostic);
+  const setup = detectRangeSetup(SYMBOLS[1], m15, h1, t0 + 90 * 3_600_000,
+    { newsBlocked: false, marketOpen: true });
+  assert.strictEqual(setup?.strategy, "Range Boundary Rejection");
+  assert.ok(setup?.reasons.some(x => x.includes("compression non confirmée")));
+});
+
 t("V2 Range Intelligence : refuse un historique insuffisant", () => {
   const setup = detectRangeSetup(SYMBOLS[0], [], [], t0,
-    { newsBlocked: false, marketOpen: true, hasOpen: false });
+    { newsBlocked: false, marketOpen: true });
   assert.strictEqual(setup, null);
 });
 
@@ -288,7 +329,7 @@ t("V2 Range Intelligence : attend une cassure H1 impulsive et un retest M15 avan
     return { t: t0 + 75 * 3_600_000 + i * M, o, h, l, c };
   });
   const setup = detectRangeSetup(SYMBOLS[1], m15, h1, t0 + 90 * 3_600_000,
-    { newsBlocked: false, marketOpen: true, hasOpen: false });
+    { newsBlocked: false, marketOpen: true });
   assert.strictEqual(setup?.strategy, "Range Breakout + Retest");
   assert.strictEqual(setup?.dir, "BUY");
   // Le SL derrière la borne opposée est structurellement trop large dans ce fixture.
