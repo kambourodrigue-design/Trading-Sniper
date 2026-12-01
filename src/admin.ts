@@ -384,7 +384,7 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
   }
   const decisionRoute = pathname.match(/^\/api\/admin\/learning\/recommendations\/([\w-]+)\/(approve|reject)$/);
   if (decisionRoute && m === "POST") {
-    const body = await req.json<{note?:string}>().catch(() => ({})); const status = decisionRoute[2] === "approve" ? "approved" : "rejected";
+    const body = await req.json<{note?:string}>().catch(() => ({} as {note?:string})); const status = decisionRoute[2] === "approve" ? "approved" : "rejected";
     const result = await env.DB.prepare("UPDATE learning_recommendations SET status=?,decided_at=?,decided_by=?,decision_note=? WHERE id=? AND status='pending'").bind(status,now,user.email,(body.note??"").slice(0,500),decisionRoute[1]).run();
     if (!result.meta.changes) return err("Proposition introuvable ou déjà traitée.",404);
     return json({ok:true,status,applied_to_live_engine:false,message:status === "approved" ? "Recommandation approuvée et archivée ; non appliquée au moteur live." : "Recommandation refusée."});
