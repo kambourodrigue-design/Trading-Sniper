@@ -5,8 +5,7 @@ import { getBundle, getOutcomeCandles } from "../lib/prices";
 import { isMarketOpen } from "./sessions";
 import { evaluateOutcome, Sig } from "./outcome";
 import { getCalendar, getMacroContext, newsBlock, upcomingEvents, fundamentalBias, CalEvent } from "../lib/macro";
-import { askAIs, askSecondOpinion, askIndependent, configuredAIs, consensus, independentConsensus, mergeLevels } from "../lib/ai";
-import { validateLevels } from "./independent";
+import { askAIs, askSecondOpinion, configuredAIs, consensus } from "../lib/ai";
 import { getIntermarket } from "../lib/intermarket";
 import { cacheGet, cacheSet, cachePurge } from "../lib/cache";
 import { newId } from "../lib/auth";
@@ -107,20 +106,6 @@ CONTEXTE MACRO & GÉOPOLITIQUE :\n${macro}
 ${losses}Confirme ou rejette ce setup ${ev.dir}. Réponds uniquement en JSON.`;
 }
 
-const fmtC = (c: Candle[], n: number, price: number, daily = false) =>
-  c.slice(-n).map((k) => `${new Date(k.t).toISOString().slice(5, daily ? 10 : 13).replace("T", " ")}${daily ? "" : "h"} O${roundP(k.o, price)} H${roundP(k.h, price)} L${roundP(k.l, price)} C${roundP(k.c, price)}`).join("\n");
-
-function buildIndependentPrompt(s: SymbolCfg, an: Analysis, best: Evaluation, h1: Candle[], h4: Candle[], d1: Candle[], macro: string, cal: CalEvent[], now: number, losses: string): string {
-  return `ACTIF : ${s.symbol} (${s.label}) — date ${new Date(now).toISOString().slice(0, 16)} UTC — PRIX ACTUEL ${an.price} — ATR H1 ${an.atr.toFixed(2)}
-INDICATEURS : H1 (${ts(an.h1)}) | H4 (${ts(an.h4)}) | D1 (${ts(an.d1)})
-BOUGIES D1 (20 dernières) :\n${fmtC(d1, 20, an.price, true)}
-BOUGIES H4 (30 dernières) :\n${fmtC(h4, 30, an.price)}
-BOUGIES H1 (60 dernières) :\n${fmtC(h1, 60, an.price)}
-DÉTECTIONS AUTOMATIQUES (à titre indicatif, tu peux les contredire) : structure H1 ${an.structure.trend}${an.structure.event ? `, ${an.structure.event.type} ${an.structure.event.dir} il y a ${an.structure.event.barsAgo} bougies` : ""} ; BSL ${an.eq.highs.join(",") || "—"} ; SSL ${an.eq.lows.join(",") || "—"} ; CRT ${an.crt ? `${an.crt.dir} ${an.crt.low}-${an.crt.high}` : "aucun"} ; Killzone ${an.killzone.active ? an.killzone.name : "inactive"} ; Breaker Blocks ${an.zones.filter(z => z.kind === "BREAKER").length} ; Wyckoff ${an.wyckoff.phase}${an.wyckoff.event ? ` (${an.wyckoff.event})` : ""} ; position dans le range ${Math.round(an.pd.pos * 100)} % ; figures : ${an.patterns.length ? an.patterns.map((p) => `${p.name} ${p.dir}${p.confirmed ? " confirmé" : " en formation"}`).join(", ") : "aucune"} ; meilleur score de confluence du moteur : ${best.score}/100 (${best.dir}).
-NEWS ÉCONOMIQUES (devises ${s.currencies.join("/")}) :\n${upcomingEvents(cal, s.currencies, now)}
-CONTEXTE MACRO & GÉOPOLITIQUE :\n${macro}
-${losses}Fais ta propre analyse et propose un trade seulement s'il est de haute probabilité. Réponds uniquement en JSON.`;
-}
 
 async function recentLosses(env: Env, symbol: string): Promise<string> {
   const rows = (await env.DB.prepare("SELECT direction, entry, reasoning FROM signals WHERE symbol = ? AND outcome = 'sl' ORDER BY created_at DESC LIMIT 3").bind(symbol).all<{ direction: string; entry: number; reasoning: string | null }>()).results;
@@ -128,35 +113,6 @@ async function recentLosses(env: Env, symbol: string): Promise<string> {
 }
 
 const SOLO = " (validé par une seule IA disponible : seuil de confiance relevé)";
-
-// ---------- Analyse indépendante des IA ----------
-async function independentAnalysis(env: Env, s: SymbolCfg, an: Analysis, best: Evaluation, h1: Candle[], h4: Candle[], d1: Candle[], cal: CalEvent[], now: number, interText: string): Promise<{ published: boolean; note: string; log: Record<string, unknown> }> {
-  const macro = `${await getMacroContext(env)}\n\n${interText}`;
-  const { verdicts, errors } = await askIndependent(env, buildIndependentPrompt(s, an, best, h1, h4, d1, macro, cal, now, await recentLosses(env, s.symbol)));
-  const cons = independentConsensus(verdicts);
-  const log: Record<string, unknown> = { verdicts, errors, consensus: cons.reason };
-  if (!cons.ok || !cons.dir) return { published: false, note: cons.reason, log };
-  const v = validateLevels(cons.dir, an.price, an.atr, mergeLevels(cons.agree));
-  if (!v.ok) { log.guard = v.reason; return { published: false, note: `niveaux refusés (${v.reason})`, log }; }
-  const conf = Math.min(95, Math.round(cons.agree.reduce((a, x) => a + x.confidence, 0) / cons.agree.length));
-  const top = [...cons.agree].sort((a, b) => b.confidence - a.confidence)[0];
-  const strategies = [...new Set(cons.agree.flatMap((x) => x.strategies))].slice(0, 4);
-  try {
-    const signalId = newId();
-    await env.DB.prepare(
-      `INSERT INTO signals (id, symbol, direction, entry, stop_loss, tp1, tp2, tp3, confidence, strategy, rr_ratio, source, user_id, status, timeframe, score, reasoning, ai_votes, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ai', NULL, 'published', 'H1', ?, ?, ?, ?)`
-    ).bind(signalId, s.symbol, cons.dir, roundP(an.price, an.price), v.sl, v.tps[0], v.tps[1], v.tps[2], conf, strategies.join(" + ") || "Analyse IA indépendante", v.rr,
-      best.score, `Analyse IA indépendante : ${top.reasoning}${verdicts.length === 1 ? SOLO : ""}`,
-      JSON.stringify(cons.agree.map((x) => ({ provider: x.provider.split(":")[0], decision: x.decision, confidence: x.confidence, reasoning: x.reasoning.slice(0, 400) }))), Math.floor(now / 1000)).run();
-    await captureSetup(env, signalId, "ai", strategies.join(" + ") || "Analyse IA indépendante", best.score, conf, best, an, Math.floor(now / 1000)).catch(async e => { console.error("learning capture", e); await ensureLearningRecord(env, signalId).catch(recovery => console.error("learning fallback", recovery)); });
-  } catch (e) {
-    if (isUnique(e)) return { published: false, note: "un trade est déjà ouvert sur cet actif", log };
-    throw e;
-  }
-  await notify(env, await signalMessage(env, { votes: cons.agree.map((x) => ({ provider: x.provider.split(":")[0], confidence: x.confidence, reasoning: x.reasoning })), symbol: s.symbol, direction: cons.dir, entry: roundP(an.price, an.price), stop_loss: v.sl, tp1: v.tps[0], tp2: v.tps[1], tp3: v.tps[2], confidence: conf, rr_ratio: v.rr, strategy: strategies.join(" + ") || "Analyse IA indépendante", reasoning: top.reasoning, source: "ai" }));
-  return { published: true, note: cons.reason, log };
-}
 
 // ---------- Analyse d'un actif ----------
 async function analyzeOne(env: Env, s0: SymbolCfg, now: number, cal: { ok: boolean; events: CalEvent[] }): Promise<RunResult | null> {
@@ -250,18 +206,8 @@ async function analyzeOne(env: Env, s0: SymbolCfg, now: number, cal: { ok: boole
     }
   }
 
-  // Chemin 2 : analyse indépendante des IA (AI_INDEPENDENT : off | prefilter (défaut) | always).
-  // Non lancée si les IA viennent de rejeter le setup des règles (mêmes données → évite de payer deux fois).
-  // off : jamais ; prefilter : si score moteur >= AI_PREFILTER_SCORE ; h4 (défaut) : prefilter + à chaque clôture H4 (0h, 4h, 8h… UTC) ; always : chaque heure.
-  const mode = (env.AI_INDEPENDENT || "h4").toLowerCase();
-  const pre = Number(env.AI_PREFILTER_SCORE) || 30;
-  const h4Close = Math.floor(now / HOUR) % 4 === 0;
-  if (env.AUTONOMOUS_ONLY !== "true" && mode !== "off" && configuredAIs(env).length > 0 && ctx.marketOpen && !ctx.hasOpen && ctx.newsBlock === null
-      && status !== "published" && status !== "ai_rejected" && (mode === "always" || best.score >= pre || (mode === "h4" && h4Close))) {
-    const ind = await independentAnalysis(env, s, an, best, h1, h4, d1, cal.events, now, inter.text);
-    aiLog = { ...(aiLog ?? {}), independent: ind.log };
-    if (ind.published) { status = "ai_signal"; note = ind.note; } else note = `${note} | IA indépendante : ${ind.note}`;
-  }
+  // Aucun canal de signaux IA indépendant : Origin reste l'unique moteur de production.
+  // Le second avis IA facultatif du chemin hybride ci-dessus reste intégré à Origin.
 
   await env.DB.prepare("INSERT INTO analysis_log (symbol, ts, status, dir, score, gates, ai, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
     .bind(s.symbol, Math.floor(now / 1000), status, best.dir, best.score, JSON.stringify(best.gates), aiLog ? JSON.stringify(aiLog) : null, `${note} · données : ${bundle.source}`.slice(0, 400)).run();
@@ -270,7 +216,7 @@ async function analyzeOne(env: Env, s0: SymbolCfg, now: number, cal: { ok: boole
   return { symbol: s.symbol, status, score: best.score, note };
 }
 
-// ---------- Point d'entrée (cron toutes les 5 min + admin) ----------
+// ---------- Point d'entrée Origin (cron + administration) ----------
 async function runEngineCore(env: Env, opts: { force?: boolean; symbol?: string } = {}): Promise<RunResult[]> {
   const now = Date.now(), hour = Math.floor(now / HOUR), minute = new Date(now).getUTCMinutes();
   const results: RunResult[] = [];
@@ -317,11 +263,8 @@ async function runEngineCore(env: Env, opts: { force?: boolean; symbol?: string 
 }
 
 
-/** Origin est l'unique moteur d'analyse et de production. Shadow V2 n'est plus exécuté
- * dans le cycle marché : il apprend à partir des lignes signal_learning alimentées par Origin. */
+/** Origin est l'unique moteur d'analyse et de production. Shadow V2 n'est jamais lancé
+ * dans le cycle marché ; son apprentissage passif est recalculé uniquement après clôture. */
 export async function runEngine(env: Env, opts: { force?: boolean; symbol?: string } = {}): Promise<RunResult[]> {
-  const originResults = await runEngineCore(env, opts);
-  await env.DB.prepare("UPDATE engine_control SET active_engine='origin' WHERE id=1")
-    .run().catch(e => console.error("engine control normalization", e));
-  return originResults;
+  return runEngineCore(env, opts);
 }
