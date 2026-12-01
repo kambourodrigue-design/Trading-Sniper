@@ -30,7 +30,8 @@ export const SCHEMA: string[] = [
   "CREATE INDEX IF NOT EXISTS idx_shadow_runs_created ON shadow_runs(created_at DESC)",
   "CREATE TABLE IF NOT EXISTS shadow_telegram_events (event_key TEXT PRIMARY KEY, signal_id TEXT NOT NULL, event_type TEXT NOT NULL, payload TEXT NOT NULL, created_at INTEGER NOT NULL, sent_at INTEGER, FOREIGN KEY(signal_id) REFERENCES shadow_signals(id))",
   "CREATE INDEX IF NOT EXISTS idx_shadow_telegram_pending ON shadow_telegram_events(sent_at,created_at)",
-  "CREATE TABLE IF NOT EXISTS v2_adaptive_insights (id TEXT PRIMARY KEY NOT NULL, symbol TEXT NOT NULL, strategy TEXT NOT NULL, status TEXT NOT NULL, trade_count INTEGER NOT NULL DEFAULT 0, total_trades INTEGER NOT NULL DEFAULT 0, train_trades INTEGER NOT NULL DEFAULT 0, holdout_trades INTEGER NOT NULL DEFAULT 0, train_avg_r REAL, holdout_avg_r REAL, recommendation TEXT, updated_at INTEGER NOT NULL, UNIQUE(symbol,strategy))"
+  "CREATE TABLE IF NOT EXISTS v2_adaptive_insights (id TEXT PRIMARY KEY NOT NULL, symbol TEXT NOT NULL, strategy TEXT NOT NULL, status TEXT NOT NULL, trade_count INTEGER NOT NULL DEFAULT 0, total_trades INTEGER NOT NULL DEFAULT 0, train_trades INTEGER NOT NULL DEFAULT 0, holdout_trades INTEGER NOT NULL DEFAULT 0, train_avg_r REAL, holdout_avg_r REAL, recommendation TEXT, updated_at INTEGER NOT NULL, UNIQUE(symbol,strategy))",
+  "CREATE TABLE IF NOT EXISTS origin_adaptive_insights (id TEXT PRIMARY KEY NOT NULL, symbol TEXT NOT NULL, strategy TEXT NOT NULL, status TEXT NOT NULL, trade_count INTEGER NOT NULL DEFAULT 0, total_trades INTEGER NOT NULL DEFAULT 0, train_trades INTEGER NOT NULL DEFAULT 0, holdout_trades INTEGER NOT NULL DEFAULT 0, train_avg_r REAL, holdout_avg_r REAL, recommendation TEXT, updated_at INTEGER NOT NULL, UNIQUE(symbol,strategy))"
 ];
 
 // Colonnes ajoutées au fil des versions : ajoutées si elles manquent (l'erreur « colonne déjà existante » est ignorée).
