@@ -141,6 +141,7 @@ async function bundleFrom(env: Env, symbol: SymbolCfg, src: Src, now: number): P
       if (m15.length >= 40) await cacheSet(env, m15Key, encode(m15), 30 * 60);
     } catch (error) {
       noteProviderFailure(src.p, error);
+      if (/Too many subrequests by single Worker invocation/i.test(String((error as Error)?.message ?? error))) throw error;
       m15 = []; // les graphiques H1/H4/D1 restent accessibles ; le moteur refuse un signal sans M15 frais
     }
   }
@@ -193,7 +194,14 @@ export async function getBundle(env: Env, symbol: SymbolCfg, now: number, maxAge
       const last = bundle.h1[bundle.h1.length - 1]?.t ?? 0;
       if (maxAgeMs !== undefined && (!last || now - last > maxAgeMs)) throw new Error("dernière bougie H1 trop ancienne");
       return bundle;
-    } catch (error) { noteProviderFailure(src.p, error); errors.push(`${src.p}/${src.id}: ${(error as Error).message}`); }
+    } catch (error) {
+      noteProviderFailure(src.p, error);
+      const message = String((error as Error)?.message ?? error);
+      errors.push(`${src.p}/${src.id}: ${message}`);
+      // Une limite de sous-requêtes s'applique à toute l'invocation : ne pas aggraver
+      // l'erreur en lançant immédiatement le fournisseur de secours.
+      if (/Too many subrequests by single Worker invocation/i.test(message)) break;
+    }
   }
   throw new Error(`Aucune source ne fournit assez de données : ${errors.join(" | ")}`);
 }
