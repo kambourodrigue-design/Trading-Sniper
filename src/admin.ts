@@ -15,8 +15,7 @@ import { probeIntermarket } from "./lib/intermarket";
 import { fundamentalBias, newsBlock, type CalEvent } from "./lib/macro";
 import { learningReport } from "./engine/learning";
 import { learningV2Report } from "./engine/learning-v2";
-import { adaptiveLearningReport } from "./engine/adaptive-learning";
-import { shadowReport } from "./engine/shadow";
+import { adaptiveLearningReport, refreshAdaptiveLearning } from "./engine/adaptive-learning";
 
 const PLANS = ["starter", "pro", "elite"];
 
@@ -339,9 +338,9 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
     return json(await learningReport(env));
   }
 
-  // V2 shadow : performances des signaux virtuels, isolées des résultats Origin.
+  // Shadow V2 : rapport d’apprentissage alimenté exclusivement par les résultats Origin.
   if (pathname === "/api/admin/learning/v2" && m === "GET") {
-    return json(await shadowReport(env));
+    return json(await learningV2Report(env));
   }
   if (pathname === "/api/admin/learning/v2/recommendations" && m === "GET") {
     return json(await learningV2Report(env));
@@ -349,18 +348,22 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
   if (pathname === "/api/admin/learning/v2/adaptive" && m === "GET") {
     return json(await adaptiveLearningReport(env));
   }
+  if (pathname === "/api/admin/learning/v2/refresh" && m === "POST") {
+    const refreshed = await refreshAdaptiveLearning(env);
+    return json({ ok: true, ...refreshed, message: "Apprentissage adaptatif recalculé depuis les résultats Origin." });
+  }
 
   if (pathname === "/api/admin/learning/control" && m === "GET") {
     const control = await env.DB.prepare("SELECT active_engine, updated_at, updated_by, reason FROM engine_control WHERE id=1").first();
     const pending = await env.DB.prepare("SELECT COUNT(*) n FROM learning_recommendations WHERE status='pending'").first<{n:number}>();
-    return json({ control: {...(control as Record<string,unknown> ?? {}), active_engine:"origin"}, pending: pending?.n ?? 0, engines: [{id:"origin",label:"Moteur historique ICT/SMC/CRT",available:true,mode:"production"},{id:"v2",label:"Lucide V2 Liquidity Intelligence",available:true,mode:"shadow_only"}], fallback_available: true, note: "Origin publie les signaux réels. V2 analyse en parallèle et suit des signaux virtuels ; aucune publication, notification ou modification des paramètres live." });
+    return json({ control: {...(control as Record<string,unknown> ?? {}), active_engine:"origin"}, pending: pending?.n ?? 0, engines: [{id:"origin",label:"Moteur historique ICT/SMC/CRT",available:true,mode:"production"},{id:"v2",label:"Shadow V2 — Apprentissage Origin",available:true,mode:"learning_only"}], fallback_available: true, note: "Origin est l’unique moteur d’analyse et de signaux. Shadow V2 apprend passivement depuis signal_learning ; aucune analyse marché parallèle ni modification automatique des paramètres." });
   }
   if (pathname === "/api/admin/learning/engine" && m === "POST") {
     const body = await req.json<{engine?:string;note?:string}>().catch(() => ({} as {engine?:string;note?:string}));
-    if (body.engine !== "origin") return err("V2 fonctionne uniquement en shadow. Son activation en production est verrouillée jusqu'à validation statistique et hors-échantillon.", 409);
+    if (body.engine !== "origin") return err("Shadow V2 est un module d’apprentissage uniquement et ne peut pas devenir un moteur de signaux.", 409);
     const reason = (body.note || "Confirmation du moteur historique Origin en production").slice(0,500);
     await env.DB.prepare("UPDATE engine_control SET active_engine='origin',updated_at=?,updated_by=?,reason=? WHERE id=1").bind(now,user.email,reason).run();
-    return json({ok:true,active_engine:"origin",message:"Origin reste le seul moteur de production ; V2 continue son observation parallèle."});
+    return json({ok:true,active_engine:"origin",message:"Origin reste le seul moteur d’analyse et de production ; V2 apprend à partir de ses résultats."});
   }
   if (pathname === "/api/admin/learning/recommendations/generate" && m === "POST") {
     const report = await learningV2Report(env); let created = 0;
