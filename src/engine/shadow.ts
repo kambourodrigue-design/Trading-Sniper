@@ -65,9 +65,9 @@ export async function runShadowEngine(env: Env, opts: { force?: boolean; symbol?
       const targetR = setup.tps.map(tp => tp != null && initialRisk > 0
         ? (setup.dir === "BUY" ? tp - setup.entry : setup.entry - tp) / initialRisk
         : 0);
-      const rrValid = targetR.length === 3 && targetR[0] >= 2 && targetR[1] >= 5 && (setup.tps[2] == null || targetR[2] >= 8);
+      const rrValid = targetR.length === 3 && targetR[0] >= 2 && targetR[1] >= 4 && (setup.tps[2] == null || targetR[2] >= 8);
       const finalPassed = setup.passed && rrValid && meetsShadowScoreThreshold(finalScore, V2_MIN_SCORE) && !(fundamental?.veto ?? false);
-      if (setup.passed && !rrValid) setup.rejection = `Objectifs insuffisants après arrondi : TP1 ${targetR[0]?.toFixed(2)}R / TP2 ${targetR[1]?.toFixed(2)}R${setup.tps[2] == null ? "" : ` / TP3 ${targetR[2]?.toFixed(2)}R`} ; minimum TP1 2R et TP2 5R${setup.tps[2] == null ? "" : " ; TP3 8R à 30R si la structure le permet"}.`;
+      if (setup.passed && !rrValid) setup.rejection = `Objectifs insuffisants après arrondi : TP1 ${targetR[0]?.toFixed(2)}R / TP2 ${targetR[1]?.toFixed(2)}R${setup.tps[2] == null ? "" : ` / TP3 ${targetR[2]?.toFixed(2)}R`} ; minimum TP1 2R et TP2 4R${setup.tps[2] == null ? "" : " ; TP3 8R à 30R si la structure le permet"}.`;
       if (fundamental) setup.reasons.push(fundamental.summary);
       if (!finalPassed) {
         const note = (fundamental?.veto ? `Veto fondamental : ${fundamental.summary}. ` : "") +

@@ -98,6 +98,25 @@ function classifyRange(h1: Candle[]): RangeBounds | null {
     ...(breakoutUp ? { breakout: "BUY" as const } : breakoutDown ? { breakout: "SELL" as const } : {}) } as RangeBounds & { breakout?: Dir };
 }
 
+/**
+ * Filtre de régime utilisé par les stratégies directionnelles.
+ * Un range H1 qualifié bloque les entrées tant qu'une expansion H1 n'est pas confirmée.
+ * Les stratégies de sweep/reclaim restent évaluables séparément avec leurs confirmations.
+ */
+export function rangeRegimeFilter(h1: Candle[]): { blocked: boolean; reason: string } {
+  const bounds = classifyRange(h1) as (RangeBounds & { breakout?: Dir }) | null;
+  if (!bounds) return { blocked: false, reason: "aucun range plat H1 qualifié" };
+  if (bounds.breakout) return { blocked: false, reason: `expansion H1 confirmée ${bounds.breakout}` };
+  const current = h1[h1.length - 1];
+  if (current.c < bounds.low || current.c > bounds.high) {
+    return { blocked: false, reason: "sortie du range H1 détectée ; confirmation directionnelle à évaluer" };
+  }
+  return {
+    blocked: true,
+    reason: `marché en range H1 (${bounds.widthAtr.toFixed(2)} ATR ; résistance ${bounds.highTouches} tests ; support ${bounds.lowTouches} tests) sans expansion confirmée`
+  };
+}
+
 /** Diagnostic précis du filtre de régime H1 ; ne modifie pas la décision de trading. */
 export function rangeRegimeDiagnostic(h1: Candle[]): string {
   if (h1.length < 35) return `historique H1 insuffisant (${h1.length}/35 bougies)`;
@@ -251,14 +270,14 @@ function buildRangeSetup(
   if (!context.newsBlocked) { score += 5; reasons.push("Aucune fenêtre de news bloquante"); }
   if (context.marketOpen) score += 5;
 
-  // TP1 ≥ 2R et TP2 ≥ 5R sont requis ; TP3 vise 8R ou 30R si la structure offre cet espace.
+  // TP1 ≥ 2R et TP2 ≥ 4R sont requis ; TP3 vise 8R ou 30R si la structure offre cet espace.
   const sg = dir === "BUY" ? 1 : -1;
   const round = (v:number) => Number(v.toFixed(Math.abs(price) >= 1000 ? 2 : Math.abs(price) >= 10 ? 3 : 5));
   const tp3R = roomR >= 30.8 ? 30 : roomR >= 8.8 ? 8 : null;
-  const tps: [number, number, number | null] = [round(price + sg * risk * 2), round(price + sg * risk * 5), tp3R === null ? null : round(price + sg * risk * tp3R)];
+  const tps: [number, number, number | null] = [round(price + sg * risk * 2), round(price + sg * risk * 4), tp3R === null ? null : round(price + sg * risk * tp3R)];
 
   const gates = [
-    { ok: roomR >= 5.5, label: "espace libre suffisant pour TP2 ≥ 5R" },
+    { ok: roomR >= 4.5, label: "espace libre suffisant pour TP2 ≥ 4R" },
     { ok: !context.newsBlocked, label: "actualité" },
     { ok: context.marketOpen, label: "marché ouvert" }
   ];

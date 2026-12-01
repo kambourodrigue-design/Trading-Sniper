@@ -51,20 +51,20 @@ function makeSetup(
   const digits = Math.abs(entry) >= 1000 ? 2 : Math.abs(entry) >= 10 ? 3 : 5;
   const scale = 10 ** digits;
   // Arrondir le stop vers l'extérieur et les objectifs vers l'extérieur évite
-  // qu'un arrondi de cotation transforme artificiellement un TP 5R en 4,99R.
+  // qu'un arrondi de cotation transforme artificiellement un TP 4R en 3,99R.
   const slRounded = (dir === "BUY" ? Math.floor(rawSl * scale + 1e-9) : Math.ceil(rawSl * scale - 1e-9)) / scale;
   const effectiveRisk = Math.abs(entry - slRounded);
   const target = (multiple: number) => {
     const raw = entry + sg * effectiveRisk * multiple;
     return (dir === "BUY" ? Math.ceil(raw * scale + 1e-6) : Math.floor(raw * scale - 1e-6)) / scale;
   };
-  const rounded: [number, number, number | null] = [target(2), target(5), roomR >= 30.8 ? target(30) : roomR >= 8.8 ? target(8) : null];
+  const rounded: [number, number, number | null] = [target(2), target(4), roomR >= 30.8 ? target(30) : roomR >= 8.8 ? target(8) : null];
   const validRisk = effectiveRisk > 0 && effectiveRisk / a15 >= 0.40 && effectiveRisk / a15 <= 2.50 && Number.isFinite(effectiveRisk);
   const rr1 = Math.abs(rounded[0] - entry) / effectiveRisk, rr2 = Math.abs(rounded[1] - entry) / effectiveRisk;
   // Le seuil de score final est appliqué après le bonus/malus macro dans shadow.ts.
   // Ici, on ne valide que la structure, le risque, le RR et les contraintes de marché.
-  const passed = validRisk && roomR >= 5.5 && !newsBlocked && marketOpen && rr1 + 1e-8 >= 2 && rr2 + 1e-8 >= 5;
-  const rejection = [!validRisk ? `SL invalide (${(effectiveRisk / a15).toFixed(2)} ATR M15)` : "", roomR < 5.5 ? `espace structurel insuffisant (${roomR.toFixed(1)}R ; TP2 exige 5R)` : "", rr1 + 1e-8 < 2 || rr2 + 1e-8 < 5 ? `RR après arrondi insuffisant (TP1 ${rr1.toFixed(2)}R / TP2 ${rr2.toFixed(2)}R)` : "", newsBlocked ? "news à fort impact" : "", !marketOpen ? "marché fermé" : ""].filter(Boolean).join(" ; ");
+  const passed = validRisk && roomR >= 4.5 && !newsBlocked && marketOpen && rr1 + 1e-8 >= 2 && rr2 + 1e-8 >= 4;
+  const rejection = [!validRisk ? `SL invalide (${(effectiveRisk / a15).toFixed(2)} ATR M15)` : "", roomR < 4.5 ? `espace structurel insuffisant (${roomR.toFixed(1)}R ; TP2 exige 4R)` : "", rr1 + 1e-8 < 2 || rr2 + 1e-8 < 4 ? `RR après arrondi insuffisant (TP1 ${rr1.toFixed(2)}R / TP2 ${rr2.toFixed(2)}R)` : "", newsBlocked ? "news à fort impact" : "", !marketOpen ? "marché fermé" : ""].filter(Boolean).join(" ; ");
   return { dir, score: Math.min(100, score), entry, sl: slRounded, tps: rounded, strategy, reasons, passed, rejection: rejection || "Setup indépendant validé." };
 }
 
