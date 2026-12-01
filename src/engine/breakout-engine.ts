@@ -1,6 +1,7 @@
 import type { Candle, Dir, Pivot } from "./types";
 import type { SymbolCfg } from "./config";
 import { getKillzone } from "./ictcrt";
+import { V2_MIN_ROOM_R } from "./config";
 
 export interface BreakoutSetup {
   dir: Dir; score: number; entry: number; sl: number;
@@ -63,8 +64,8 @@ function makeSetup(
   const rr1 = Math.abs(rounded[0] - entry) / effectiveRisk, rr2 = Math.abs(rounded[1] - entry) / effectiveRisk;
   // Le seuil de score final est appliqué après le bonus/malus macro dans shadow.ts.
   // Ici, on ne valide que la structure, le risque, le RR et les contraintes de marché.
-  const passed = validRisk && roomR >= 4.5 && !newsBlocked && marketOpen && rr1 + 1e-8 >= 2 && rr2 + 1e-8 >= 4;
-  const rejection = [!validRisk ? `SL invalide (${(effectiveRisk / a15).toFixed(2)} ATR M15)` : "", roomR < 4.5 ? `espace structurel insuffisant (${roomR.toFixed(1)}R ; TP2 exige 4R)` : "", rr1 + 1e-8 < 2 || rr2 + 1e-8 < 4 ? `RR après arrondi insuffisant (TP1 ${rr1.toFixed(2)}R / TP2 ${rr2.toFixed(2)}R)` : "", newsBlocked ? "news à fort impact" : "", !marketOpen ? "marché fermé" : ""].filter(Boolean).join(" ; ");
+  const passed = validRisk && roomR >= V2_MIN_ROOM_R && !newsBlocked && marketOpen && rr1 + 1e-8 >= 2 && rr2 + 1e-8 >= 4;
+  const rejection = [!validRisk ? `SL invalide (${(effectiveRisk / a15).toFixed(2)} ATR M15)` : "", roomR < V2_MIN_ROOM_R ? `espace structurel insuffisant (${roomR.toFixed(1)}R ; TP2 4R + marge 0,25R requis)` : "", rr1 + 1e-8 < 2 || rr2 + 1e-8 < 4 ? `RR après arrondi insuffisant (TP1 ${rr1.toFixed(2)}R / TP2 ${rr2.toFixed(2)}R)` : "", newsBlocked ? "news à fort impact" : "", !marketOpen ? "marché fermé" : ""].filter(Boolean).join(" ; ");
   return { dir, score: Math.min(100, score), entry, sl: slRounded, tps: rounded, strategy, reasons, passed, rejection: rejection || "Setup indépendant validé." };
 }
 

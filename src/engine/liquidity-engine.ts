@@ -1,6 +1,6 @@
 import type { Candle, Dir, Pivot } from "./types";
 import type { SymbolCfg } from "./config";
-import { V2_MIN_SCORE } from "./config";
+import { V2_MIN_SCORE, V2_MIN_ROOM_R } from "./config";
 import { detectCRT, getAsianRange, getKillzone, sweptAsianRange } from "./ictcrt";
 import { assessFundamentals } from "./fundamental-engine";
 import { rangeRegimeDiagnostic, rangeRegimeFilter } from "./range-engine";
@@ -173,19 +173,21 @@ export function detectTrendContinuation(
   score += 20;
   reasons.push("Tendance M15 alignée SMA20/SMA50 (+20)");
 
-  const recent = m15.slice(-7, -1);
+  const recent = m15.slice(-11, -1);
+  // Fenêtre de pullback élargie à 10 bougies M15 et zone tolérante autour
+  // des SMA20/SMA50 : on garde le reclaim SMA20 comme confirmation obligatoire.
   const pullback = dir === "BUY"
-    ? recent.some(x => x.l <= ma20 + 0.25 * a15 && x.l >= ma50 - 0.35 * a15) && last.c > ma20
-    : recent.some(x => x.h >= ma20 - 0.25 * a15 && x.h <= ma50 + 0.35 * a15) && last.c < ma20;
+    ? recent.some(x => x.l <= ma20 + 0.40 * a15 && x.l >= ma50 - 0.60 * a15) && last.c > ma20
+    : recent.some(x => x.h >= ma20 - 0.40 * a15 && x.h <= ma50 + 0.60 * a15) && last.c < ma20;
   if (!pullback) return fail("pullback M15 vers SMA20 non confirmé");
   score += 20;
   reasons.push("Pullback contrôlé vers SMA20 puis reprise (+20)");
 
   const candleRange = last.h - last.l;
   const body = Math.abs(last.c - last.o);
-  const confirmation = candleRange > 0 && body >= 0.35 * a15 && body / candleRange >= 0.55 &&
-    (dir === "BUY" ? last.c > last.o && (last.h - last.c) / candleRange <= 0.30
-      : last.c < last.o && (last.c - last.l) / candleRange <= 0.30);
+  const confirmation = candleRange > 0 && body >= 0.28 * a15 && body / candleRange >= 0.48 &&
+    (dir === "BUY" ? last.c > last.o && (last.h - last.c) / candleRange <= 0.35
+      : last.c < last.o && (last.c - last.l) / candleRange <= 0.35);
   if (!confirmation) return fail("bougie de reprise M15 non confirmée");
   score += 15;
   reasons.push(`Bougie de confirmation directionnelle (${(body / a15).toFixed(2)} ATR ; +15)`);
@@ -212,7 +214,7 @@ export function detectTrendContinuation(
   const obstacles = [...p15, ...pivots(h1, 3)].filter(p => dir === "BUY" ? p.isHigh && p.price > price : !p.isHigh && p.price < price).map(p => p.price);
   const nearest = obstacles.length ? (dir === "BUY" ? Math.min(...obstacles) : Math.max(...obstacles)) : null;
   const roomR = nearest === null ? Infinity : Math.abs(nearest - price) / risk;
-  if (roomR >= 4.5) reasons.push(nearest === null ? "Aucun obstacle structurel proche" : `Espace libre jusqu'à ${nearest.toFixed(5)} (${roomR.toFixed(1)}R)`);
+  if (roomR >= V2_MIN_ROOM_R) reasons.push(nearest === null ? "Aucun obstacle structurel proche" : `Espace libre jusqu'à ${nearest.toFixed(5)} (${roomR.toFixed(1)}R)`);
   else reasons.push(`Obstacle structurel trop proche pour TP2 (${roomR.toFixed(1)}R)`);
   reasons.push(`SL structurel derrière le swing M15 ; buffer ${buffer.toFixed(5)} ; risque ${riskAtr.toFixed(2)} ATR`);
 
@@ -220,8 +222,8 @@ export function detectTrendContinuation(
   const sg = dir === "BUY" ? 1 : -1;
   const tps: [number, number, number | null] = [round(price + sg * risk * 2), round(price + sg * risk * 4), (roomR >= 30.8 ? round(price + sg * risk * 30) : roomR >= 8.8 ? round(price + sg * risk * 8) : null)];
   // Le score minimal est vérifié après ajustement fondamental dans le moteur Shadow.
-  const passed = roomR >= 4.5 && !context.newsBlocked && context.marketOpen;
-  const rejection = [roomR < 4.5 ? `espace libre insuffisant pour TP2 ≥ 4R (${roomR.toFixed(1)}R)` : "", context.newsBlocked ? "fenêtre de news bloquante" : "", !context.marketOpen ? "marché fermé" : ""].filter(Boolean).join(" ; ");
+  const passed = roomR >= V2_MIN_ROOM_R && !context.newsBlocked && context.marketOpen;
+  const rejection = [roomR < V2_MIN_ROOM_R ? `espace libre insuffisant pour TP2 ≥ 4R (${roomR.toFixed(1)}R)` : "", context.newsBlocked ? "fenêtre de news bloquante" : "", !context.marketOpen ? "marché fermé" : ""].filter(Boolean).join(" ; ");
   return { dir, score: Math.min(100, score), entry: price, sl: round(rawSl), tps, strategy, reasons, passed, rejection: rejection || "Continuation validée." };
 }
 
@@ -249,11 +251,13 @@ function detectCRTSetup(
   else reasons.push(`Biais H4/D1 opposé (${bias})`);
 
   const last = m15[m15.length - 1];
-  const candleRange = last.h - last.l;
-  const body = Math.abs(last.c - last.o);
-  const reclaim = candleRange > 0 && body >= 0.20 * a15 &&
-    (dir === "BUY" ? last.c > last.o : last.c < last.o);
-  if (reclaim) { score += 10; reasons.push("Clôture M15 de réintégration confirmée (+10)"); }
+  // Le sweep/reclaim peut avoir eu lieu sur une bougie précédente (jusqu’à 3 barres).
+  // On exige que le prix conserve maintenant la moitié favorable de la bougie de référence,
+  // sans imposer artificiellement que la toute dernière bougie soit elle-même impulsive.
+  const reclaim = dir === "BUY"
+    ? last.c > crt.midpoint && last.c < crt.high
+    : last.c < crt.midpoint && last.c > crt.low;
+  if (reclaim) { score += 10; reasons.push("Prix M15 maintenu au-delà du midpoint CRT après réintégration (+10)"); }
   const kz = getKillzone(now);
   if (kz.active) { score += 5; reasons.push(`Kill Zone ${kz.name} (+5)`); }
   if (!context.newsBlocked) { score += 5; reasons.push("Aucune fenêtre de news bloquante (+5)"); }
@@ -270,14 +274,14 @@ function detectCRTSetup(
   const obstacles = [...pivots(m15, 2), ...pivots(h1, 3)].filter(p => dir === "BUY" ? p.isHigh && p.price > price : !p.isHigh && p.price < price).map(p => p.price);
   const nearest = obstacles.length ? (dir === "BUY" ? Math.min(...obstacles) : Math.max(...obstacles)) : null;
   const roomR = nearest === null ? Infinity : Math.abs(nearest - price) / risk;
-  if (roomR >= 4.5) reasons.push(`Espace structurel disponible ${roomR === Infinity ? "sans obstacle proche" : `${roomR.toFixed(1)}R`} (+5)`);
+  if (roomR >= V2_MIN_ROOM_R) reasons.push(`Espace structurel disponible ${roomR === Infinity ? "sans obstacle proche" : `${roomR.toFixed(1)}R`} (+5)`);
   else reasons.push(`Obstacle structurel trop proche : ${roomR.toFixed(1)}R`);
-  if (roomR >= 4.5) score += 5;
+  if (roomR >= V2_MIN_ROOM_R) score += 5;
   const sg = dir === "BUY" ? 1 : -1;
   const round = (v: number) => Number(v.toFixed(Math.abs(price) >= 1000 ? 2 : Math.abs(price) >= 10 ? 3 : 5));
   const tps: [number, number, number | null] = [round(price + sg * risk * 2), round(price + sg * risk * 4), (roomR >= 30.8 ? round(price + sg * risk * 30) : roomR >= 8.8 ? round(price + sg * risk * 8) : null)];
-  const gates = [roomR >= 4.5, !context.newsBlocked, context.marketOpen, bias !== (dir === "BUY" ? "SELL" : "BUY"), reclaim];
-  const rejection = [roomR < 4.5 ? `espace insuffisant pour TP2 ≥ 4R (${roomR.toFixed(1)}R)` : "",
+  const gates = [roomR >= V2_MIN_ROOM_R, !context.newsBlocked, context.marketOpen, bias !== (dir === "BUY" ? "SELL" : "BUY"), reclaim];
+  const rejection = [roomR < V2_MIN_ROOM_R ? `espace insuffisant pour TP2 ≥ 4R (${roomR.toFixed(1)}R)` : "",
     context.newsBlocked ? "news bloquante" : "", !context.marketOpen ? "marché fermé" : "", bias === (dir === "BUY" ? "SELL" : "BUY") ? "biais HTF opposé" : "", !reclaim ? "réintégration M15 non confirmée" : ""].filter(Boolean).join(" ; ");
   reasons.push(`SL derrière l'extrême CRT avec buffer ${buffer.toFixed(5)} ; risque ${riskAtr.toFixed(2)} ATR M15`);
   return { dir, score: Math.min(100, score), entry: price, sl: round(sl), tps, strategy: "ICT CRT Sweep + Reclaim", reasons,
@@ -445,7 +449,7 @@ export function detectLiquiditySetup(
       { ok: mss.ok, label: "MSS après sweep" },
       { ok: disp || !!fvg, label: "Displacement M15 ou FVG retest" },
       { ok: riskAtr >= 0.40 && riskAtr <= 2.50, label: "SL/risque" },
-      { ok: roomR >= 4.5, label: "espace libre suffisant pour TP2 ≥ 4R" },
+      { ok: roomR >= V2_MIN_ROOM_R, label: "espace libre suffisant pour TP2 ≥ 4R" },
       { ok: !context.newsBlocked, label: "actualité" },
       { ok: context.marketOpen, label: "marché ouvert" },
       { ok: bias !== (dir === "BUY" ? "SELL" : "BUY"), label: "biais HTF non contradictoire" },

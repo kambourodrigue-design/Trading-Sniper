@@ -38,6 +38,9 @@ export const PROFILES: Record<string, Profile> = {
 
 export const V2_MIN_SCORE = 70;
 
+// Marge structurelle au-delà du TP2 4R : 0,25R de respiration avant le prochain obstacle.
+export const V2_MIN_ROOM_R = 4.25;
+
 export const CFG = {
   maxPerRun: 1,
   tpRR: [1.5, 2.5, 4] as [number, number, number],

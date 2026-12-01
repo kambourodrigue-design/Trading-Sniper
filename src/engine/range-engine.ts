@@ -1,5 +1,5 @@
 import type { Candle, Dir } from "./types";
-import type { SymbolCfg } from "./config";
+import { V2_MIN_ROOM_R, type SymbolCfg } from "./config";
 import { getAsianRange, getKillzone, sweptAsianRange } from "./ictcrt";
 
 export interface RangeContext {
@@ -130,7 +130,7 @@ export function rangeRegimeDiagnostic(h1: Candle[]): string {
   const tolerance = Math.max(a * 0.28, (high - low) * 0.035);
   const highTouches = countDistinctTouches(sample, high, tolerance, "high");
   const lowTouches = countDistinctTouches(sample, low, tolerance, "low");
-  if (highTouches < 2 || lowTouches < 2) return `tests des bornes insuffisants (résistance ${highTouches}/2 ; support ${lowTouches}/2)`;
+  if (highTouches < 2 || lowTouches < 2) return `tests des bornes insuffisants (résistance ${highTouches} tests ; support ${lowTouches} tests ; minimum 2 chacun)`;
   const firstMean = sample.slice(0, 8).reduce((sum, x) => sum + x.c, 0) / 8;
   const lastMean = sample.slice(-8).reduce((sum, x) => sum + x.c, 0) / 8;
   if (Math.abs(lastMean - firstMean) > 0.90 * a) return `pente H1 trop directionnelle (${(Math.abs(lastMean-firstMean)/a).toFixed(2)} ATR)`;
@@ -277,7 +277,7 @@ function buildRangeSetup(
   const tps: [number, number, number | null] = [round(price + sg * risk * 2), round(price + sg * risk * 4), tp3R === null ? null : round(price + sg * risk * tp3R)];
 
   const gates = [
-    { ok: roomR >= 4.5, label: "espace libre suffisant pour TP2 ≥ 4R" },
+    { ok: roomR >= V2_MIN_ROOM_R, label: "espace libre suffisant pour TP2 ≥ 4R" },
     { ok: !context.newsBlocked, label: "actualité" },
     { ok: context.marketOpen, label: "marché ouvert" }
   ];
