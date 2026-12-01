@@ -12,7 +12,7 @@ import { cacheGet, cacheSet, cachePurge } from "../lib/cache";
 import { newId } from "../lib/auth";
 import { notify, signalMessage, outcomeMessage } from "../lib/telegram";
 import { captureSetup, ensureLearningRecord, recordLearningOutcome } from "./learning";
-import { runShadowEngine } from "./shadow";
+import { refreshAdaptiveLearning } from "./adaptive-learning";
 
 export interface RunResult { symbol: string; status: string; score: number; note: string }
 
@@ -61,6 +61,7 @@ async function trackOutcomes(env: Env, now: number): Promise<boolean> {
   const bySymbol = new Map<string, Sig[]>();
   for (const r of rows) bySymbol.set(r.symbol, [...(bySymbol.get(r.symbol) ?? []), r]);
   let changed = false;
+  let learningChanged = false;
   for (const [symbol, sigs] of bySymbol) {
     const cfg = SYMBOLS.find((x) => x.symbol === symbol);
     if (!cfg) continue;
@@ -75,12 +76,15 @@ async function trackOutcomes(env: Env, now: number): Promise<boolean> {
         await env.DB.prepare("UPDATE signals SET tp_reached = ?, outcome = ?, progress_at = ?, closed_at = CASE WHEN ? = 'open' THEN NULL ELSE ? END WHERE id = ?")
           .bind(r.tp, r.outcome, r.progressAt ?? s.progress_at ?? null, r.outcome, Math.floor(now / 1000), s.id).run();
         await recordLearningOutcome(env, s.id, r.outcome, r.tp, r.outcome === "open" ? null : Math.floor(now / 1000)).catch(e => console.error("learning outcome", e));
+        if (r.outcome === "sl" || r.outcome === "tp1" || r.outcome === "tp2" || r.outcome === "tp3") learningChanged = true;
         changed = true;
         const msg = await outcomeMessage(env, s, s.tp_reached, r);
         if (msg) await notify(env, msg);
       }
     }
   }
+  // Un seul recalcul D1 après le lot de clôtures : pas de scan ni de requête marché supplémentaire.
+  if (learningChanged) await refreshAdaptiveLearning(env).catch(e => console.error("Origin adaptive learning refresh", e));
   return changed;
 }
 
@@ -313,18 +317,11 @@ async function runEngineCore(env: Env, opts: { force?: boolean; symbol?: string 
 }
 
 
-/**
- * Origin est le seul moteur de production. V2 tourne ensuite en shadow isolé :
- * aucune publication, notification ou écriture dans les tables signals/analysis_state.
- */
+/** Origin est l'unique moteur d'analyse et de production. Shadow V2 n'est plus exécuté
+ * dans le cycle marché : il apprend à partir des lignes signal_learning alimentées par Origin. */
 export async function runEngine(env: Env, opts: { force?: boolean; symbol?: string } = {}): Promise<RunResult[]> {
   const originResults = await runEngineCore(env, opts);
-  try {
-    const shadowResults = await runShadowEngine(env, opts);
-    if (shadowResults.length) console.log("V2 shadow observations", shadowResults);
-  } catch (e) {
-    console.error("V2 shadow failure (Origin unaffected)", e);
-  }
-  await env.DB.prepare("UPDATE engine_control SET active_engine='origin' WHERE id=1").run().catch(e => console.error("engine control normalization",e));
+  await env.DB.prepare("UPDATE engine_control SET active_engine='origin' WHERE id=1")
+    .run().catch(e => console.error("engine control normalization", e));
   return originResults;
 }
