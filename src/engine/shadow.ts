@@ -13,6 +13,8 @@ import { adjustedShadowScore, meetsShadowScoreThreshold, rankShadowCandidates, S
 
 const HOUR = 3_600_000;
 const SLOT = 15 * 60_000; // cadence de détection M15
+const SHADOW_BATCH_SIZE = 3; // limite les appels marché par invocation Worker
+const SHADOW_BATCH_COUNT = Math.ceil(SYMBOLS.length / SHADOW_BATCH_SIZE);
 
 /**
  * V2 Liquidity Intelligence is an independent rule-based detector.
@@ -31,11 +33,20 @@ export async function runShadowEngine(env: Env, opts: { force?: boolean; symbol?
   // plus de l'ordre de SYMBOLS. La contrainte est revérifiée atomiquement à l'INSERT.
   const openAtStart = await env.DB.prepare("SELECT COUNT(*) n FROM shadow_signals WHERE outcome='open'").first<{n:number}>();
   const hasOpenAtStart = (openAtStart?.n ?? 0) > 0;
-  const eligible: ShadowCandidate[] = [];
-  for (const s of SYMBOLS) {
-    if (opts.symbol && opts.symbol !== s.symbol) continue;
-    if (!opts.force && !isMarketOpen(s, now)) continue;
-    const bucket = Math.floor(now / SLOT);
+  // Une invocation ne collecte que trois actifs. Les candidats sont conservés dans
+  // shadow_runs jusqu'à ce que tous les actifs du cycle aient été évalués ; le
+  // classement reste donc global, sans dépasser le quota de sous-requêtes.
+  const batchIndex = Math.floor(now / (2 * 60_000)) % SHADOW_BATCH_COUNT;
+  const scanSymbols = opts.symbol
+    ? SYMBOLS.filter((s) => s.symbol === opts.symbol)
+    : SYMBOLS.filter((_, index) => Math.floor(index / SHADOW_BATCH_SIZE) === batchIndex);
+  const bucket = Math.floor(now / SLOT);
+  for (const s of scanSymbols) {
+    if (!opts.force && !isMarketOpen(s, now)) {
+      await env.DB.prepare("INSERT OR IGNORE INTO shadow_runs(symbol,bucket_hour,status,score,created_at,note) VALUES(?,?,'market_closed',0,?,?)")
+        .bind(s.symbol,bucket,Math.floor(now/1000),"Marché fermé ; actif exclu du classement de ce cycle.").run();
+      continue;
+    }
     const seen = await env.DB.prepare("SELECT symbol FROM shadow_runs WHERE symbol=? AND bucket_hour=?").bind(s.symbol,bucket).first();
     if (seen) continue;
     try {
@@ -77,47 +88,69 @@ export async function runShadowEngine(env: Env, opts: { force?: boolean; symbol?
         await env.DB.prepare("INSERT OR IGNORE INTO shadow_runs(symbol,bucket_hour,status,score,created_at,note) VALUES(?,?,?,?,?,?)").bind(s.symbol,bucket,status,finalScore,Math.floor(now/1000),note.slice(0,1800)).run();
         continue;
       }
-      eligible.push({
+      const candidate: ShadowCandidate = {
         symbol:s.symbol, bucket, dir:setup.dir, entry:setup.entry, sl:setup.sl,
         tp1:setup.tps[0], tp2:setup.tps[1], tp3:setup.tps[2], score:finalScore,
         strategy:setup.strategy, reasoning:setup.reasons.join(" · ").slice(0,1200), rawScore:setup.score
-      });
+      };
+      const pendingNote = JSON.stringify(candidate);
+      await env.DB.prepare("INSERT OR IGNORE INTO shadow_runs(symbol,bucket_hour,status,score,created_at,note) VALUES(?,?,'candidate_pending',?,?,?)")
+        .bind(s.symbol,bucket,finalScore,Math.floor(now/1000),pendingNote).run();
     } catch(e) {
       const note=String((e as Error).message??e).slice(0,250);
       console.error("V2 shadow",s.symbol,note);
       results.push({symbol:s.symbol,status:"error",score:0,note});
       await env.DB.prepare("INSERT OR IGNORE INTO shadow_runs(symbol,bucket_hour,status,score,created_at,note) VALUES(?,?, 'error',0,?,?)").bind(s.symbol,bucket,Math.floor(now/1000),note).run().catch(()=>{});
+      // Le quota est global à l'invocation : arrêter ce lot plutôt que de répéter
+      // des fetch voués à échouer sur les actifs suivants.
+      if (/Too many subrequests by single Worker invocation/i.test(note)) break;
     }
   }
 
-  // Classement global inter-actifs : meilleur score final, puis meilleur score technique.
-  // Une seule entrée est créée ; les autres candidats restent visibles comme bloqués.
-  const rankedEligible = rankShadowCandidates(eligible);
-  if (rankedEligible.length) {
-    let selected = -1;
-    if (!hasOpenAtStart) {
-      const best = rankedEligible[0];
-      const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO shadow_signals
-        (id,symbol,direction,entry,stop_loss,tp1,tp2,tp3,score,strategy,reasoning,outcome,tp_reached,r_multiple,created_at,bucket_hour,telegram_sent_at)
-        SELECT ?,?,?,?,?,?,?,?,?,?,?,'open',0,NULL,?,?,NULL
-        WHERE NOT EXISTS (SELECT 1 FROM shadow_signals WHERE outcome='open')`)
-        .bind(newId(),best.symbol,best.dir,best.entry,best.sl,best.tp1,best.tp2,best.tp3,best.score,best.strategy,best.reasoning,Math.floor(now/1000),best.bucket).run();
-      if (Number(inserted.meta?.changes ?? 0) > 0) selected = 0;
-    }
-    for (let i=0;i<rankedEligible.length;i++) {
-      const item=rankedEligible[i];
-      if (i===selected) {
-        const note="Meilleur setup V2 du cycle, sélectionné après comparaison de tous les actifs ; position Shadow unique ouverte.";
-        await env.DB.prepare("INSERT OR IGNORE INTO shadow_runs(symbol,bucket_hour,status,score,created_at,note) VALUES(?,?, 'candidate',?,?,?)").bind(item.symbol,item.bucket,item.score,Math.floor(now/1000),note).run();
-        results.push({symbol:item.symbol,status:"shadow_candidate",score:item.score,note});
-      } else {
-        const note=hasOpenAtStart
-          ? "Candidat valide, mais une position Shadow était déjà ouverte ; limite globale = 1."
-          : selected < 0
-            ? "Candidat valide, mais un autre cycle a ouvert une position Shadow avant l'insertion ; limite globale = 1."
-            : "Candidat valide, mais non sélectionné : un autre actif présente un meilleur score final dans ce cycle.";
-        await env.DB.prepare("INSERT OR IGNORE INTO shadow_runs(symbol,bucket_hour,status,score,created_at,note) VALUES(?,?, 'blocked_open_position',?,?,?)").bind(item.symbol,item.bucket,item.score,Math.floor(now/1000),note).run();
-        results.push({symbol:item.symbol,status:"blocked_open_position",score:item.score,note});
+  // Finaliser uniquement quand chaque actif du cycle possède un résultat (y compris
+  // market_closed). Pour un lancement ciblé admin, le classement porte sur cet actif.
+  const scanned = opts.symbol
+    ? await env.DB.prepare("SELECT COUNT(*) n FROM shadow_runs WHERE symbol=? AND bucket_hour=?").bind(opts.symbol,bucket).first<{n:number}>()
+    : await env.DB.prepare("SELECT COUNT(*) n FROM shadow_runs WHERE bucket_hour=?").bind(bucket).first<{n:number}>();
+  const scanComplete = opts.symbol ? (scanned?.n ?? 0) >= 1 : (scanned?.n ?? 0) >= SYMBOLS.length;
+  if (scanComplete) {
+    const pendingRows = opts.symbol
+      ? await env.DB.prepare("SELECT symbol,score,note FROM shadow_runs WHERE bucket_hour=? AND symbol=? AND status='candidate_pending'")
+          .bind(bucket,opts.symbol).all<{symbol:string;score:number;note:string|null}>()
+      : await env.DB.prepare("SELECT symbol,score,note FROM shadow_runs WHERE bucket_hour=? AND status='candidate_pending'")
+          .bind(bucket).all<{symbol:string;score:number;note:string|null}>();
+    const rankedEligible = rankShadowCandidates((pendingRows.results ?? []).flatMap((row) => {
+      try {
+        const parsed = JSON.parse(row.note ?? "null") as ShadowCandidate | null;
+        return parsed && parsed.symbol === row.symbol ? [parsed] : [];
+      } catch { return []; }
+    }));
+    if (rankedEligible.length) {
+      const openNow = await env.DB.prepare("SELECT COUNT(*) n FROM shadow_signals WHERE outcome='open'").first<{n:number}>();
+      let selected = -1;
+      if ((openNow?.n ?? 0) === 0) {
+        const best = rankedEligible[0];
+        const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO shadow_signals
+          (id,symbol,direction,entry,stop_loss,tp1,tp2,tp3,score,strategy,reasoning,outcome,tp_reached,r_multiple,created_at,bucket_hour,telegram_sent_at)
+          SELECT ?,?,?,?,?,?,?,?,?,?,?,'open',0,NULL,?,?,NULL
+          WHERE NOT EXISTS (SELECT 1 FROM shadow_signals WHERE outcome='open')`)
+          .bind(newId(),best.symbol,best.dir,best.entry,best.sl,best.tp1,best.tp2,best.tp3,best.score,best.strategy,best.reasoning,Math.floor(now/1000),best.bucket).run();
+        if (Number(inserted.meta?.changes ?? 0) > 0) selected = 0;
+      }
+      for (let i=0;i<rankedEligible.length;i++) {
+        const item=rankedEligible[i];
+        const isSelected = i === selected;
+        const status = isSelected ? "candidate" : "blocked_open_position";
+        const note = isSelected
+          ? "Meilleur setup V2 du cycle, sélectionné après comparaison de tous les actifs ; position Shadow unique ouverte."
+          : (openNow?.n ?? 0) > 0
+            ? "Candidat valide, mais une position Shadow était déjà ouverte ; limite globale = 1."
+            : selected < 0
+              ? "Candidat valide, mais un autre cycle a ouvert une position Shadow avant l'insertion ; limite globale = 1."
+              : "Candidat valide, mais non sélectionné : un autre actif présente un meilleur score final dans ce cycle.";
+        await env.DB.prepare("UPDATE shadow_runs SET status=?,note=? WHERE symbol=? AND bucket_hour=? AND status='candidate_pending'")
+          .bind(status,note,item.symbol,item.bucket).run();
+        results.push({symbol:item.symbol,status:isSelected?"shadow_candidate":"blocked_open_position",score:item.score,note});
       }
     }
   }
