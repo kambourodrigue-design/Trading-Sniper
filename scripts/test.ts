@@ -11,7 +11,7 @@ import { pipUnit, estimatedUsd } from "../src/lib/telegram";
 import { detectPoolSweeps } from "../src/engine/smc";
 import { detectLiquiditySetup, detectTrendContinuation } from "../src/engine/liquidity-engine";
 import { detectBreakoutRetest, detectFalseBreakout } from "../src/engine/breakout-engine";
-import { detectRangeSetup, rangeRegimeDiagnostic } from "../src/engine/range-engine";
+import { detectRangeSetup, rangeRegimeDiagnostic, rangeRegimeFilter } from "../src/engine/range-engine";
 import { assessFundamentals } from "../src/engine/fundamental-engine";
 import { adjustedShadowScore, meetsShadowScoreThreshold, rankShadowCandidates } from "../src/engine/shadow-selection";
 
@@ -251,7 +251,7 @@ t("V2 Breakout + Retest autonome : fonctionne sur une structure H1 directionnell
   assert.strictEqual(setup?.passed, true);
   const risk = (setup?.entry ?? 0) - (setup?.sl ?? 0);
   assert.ok(((setup?.tps[0] ?? 0) - (setup?.entry ?? 0)) / risk >= 2);
-  assert.ok(((setup?.tps[1] ?? 0) - (setup?.entry ?? 0)) / risk >= 5);
+  assert.ok(((setup?.tps[1] ?? 0) - (setup?.entry ?? 0)) / risk >= 4);
 });
 
 t("V2 False Breakout autonome : détecte le sweep/réintégration sans range qualifié", () => {
@@ -267,7 +267,7 @@ t("V2 False Breakout autonome : détecte le sweep/réintégration sans range qua
   assert.strictEqual(setup?.passed, true);
   const risk = (setup?.entry ?? 0) - (setup?.sl ?? 0);
   assert.ok(((setup?.tps[0] ?? 0) - (setup?.entry ?? 0)) / risk >= 2);
-  assert.ok(((setup?.tps[1] ?? 0) - (setup?.entry ?? 0)) / risk >= 5);
+  assert.ok(((setup?.tps[1] ?? 0) - (setup?.entry ?? 0)) / risk >= 4);
 });
 
 t("V2 Continuation : conserve un score partiel quand le pullback manque", () => {
@@ -318,18 +318,20 @@ t("V2 Range Intelligence : détecte un range multi-actifs et un rejet propre sur
     if (i === 59) { o = 95.7; c = 96.2; h = 96.4; l = 95.3; }
     return { t: t0 + 75 * 3_600_000 + i * M, o, h, l, c };
   });
+  const regime = rangeRegimeFilter(h1);
+  assert.strictEqual(regime.blocked, true, regime.reason);
   const setup = detectRangeSetup(SYMBOLS[1], m15, h1, t0 + 90 * 3_600_000,
     { newsBlocked: false, marketOpen: true });
   assert.strictEqual(setup?.strategy, "Range Boundary Rejection");
   assert.strictEqual(setup?.dir, "BUY");
-  assert.strictEqual(setup?.passed, true); // TP1 2R et TP2 5R sont possibles ; TP3 reste facultatif si 8R ne sont pas disponibles.
+  assert.strictEqual(setup?.passed, true); // TP1 2R et TP2 4R sont possibles ; TP3 reste facultatif si 8R ne sont pas disponibles.
   assert.strictEqual(setup?.tps[2], null);
   // BUY : le SL doit se trouver sous la borne basse H1 (95), pas seulement sous la mèche M15.
   assert.ok((setup?.sl ?? 95) < 95, "SL structurel doit être sous la borne basse H1");
   const risk = (setup?.entry ?? 0) - (setup?.sl ?? 0);
   assert.ok(risk > 0);
   assert.ok(Math.abs(((setup?.tps[0] ?? 0) - (setup?.entry ?? 0)) / risk - 2) < 0.001, "TP1 doit viser 2R");
-  assert.ok(Math.abs(((setup?.tps[1] ?? 0) - (setup?.entry ?? 0)) / risk - 5) < 0.001, "TP2 doit viser 5R");
+  assert.ok(Math.abs(((setup?.tps[1] ?? 0) - (setup?.entry ?? 0)) / risk - 4) < 0.001, "TP2 doit viser 4R");
   assert.strictEqual(setup?.tps[2], null, "TP3 doit rester absent si l'espace structurel ne permet pas 8R");
 });
 
