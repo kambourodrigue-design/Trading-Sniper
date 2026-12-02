@@ -539,15 +539,46 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))!important}
   }
   $("#learning-refresh").addEventListener("click", () => { loadLearning(); loadLearningV2(); });
   async function loadLearningV2() {
-    try {
-      const [control, rows, shadow] = await Promise.all([api("/api/admin/learning/control"), api("/api/admin/learning/recommendations"), api("/api/admin/learning/v2")]);
+    const controlEl = $("#learning-control");
+    const reportEl = $("#v2-shadow-report");
+    const recommendationsEl = $("#learning-recommendations");
+    controlEl.innerHTML = '<p class="empty">Chargement du statut Origin…</p>';
+    reportEl.innerHTML = '<p class="empty">Chargement des données d’apprentissage Origin…</p>';
+    recommendationsEl.innerHTML = '<p class="empty">Chargement des recommandations…</p>';
+
+    const request = async (path) => {
+      try { return { ok: true, data: await api(path) }; }
+      catch (error) { return { ok: false, error: error && error.message ? error.message : String(error) }; }
+    };
+    const [controlResult, rowsResult, shadowResult] = await Promise.all([
+      request("/api/admin/learning/control"),
+      request("/api/admin/learning/recommendations"),
+      request("/api/admin/learning/v2")
+    ]);
+
+    if (controlResult.ok) {
+      const control = controlResult.data;
       const c = control.control || {};
-      $("#learning-control").innerHTML = '<div class="item"><div><b>Moteur actif : ' + esc(c.active_engine === "origin" ? "ORIGINE (ICT/SMC/CRT)" : c.active_engine === "v2" ? "V2 apprentissage (non productif)" : "INCONNU — repli Origin") + '</b><small>' + esc(control.pending) + ' proposition(s) en attente · ' + esc(c.reason || "Aucune raison enregistrée") + '</small><small>Shadow V2 n’analyse plus les marchés : il apprend exclusivement des signaux et résultats Origin.</small></div><span class="badge">ORIGIN ACTIF</span></div>';
+      controlEl.innerHTML = '<div class="item"><div><b>Moteur actif : ' + esc(c.active_engine === "origin" ? "ORIGINE (ICT/SMC/CRT)" : "INCONNU — vérifier la configuration") + '</b><small>' + esc(control.pending || 0) + ' proposition(s) en attente · ' + esc(c.reason || "Aucune raison enregistrée") + '</small><small>Shadow V2 apprend exclusivement des signaux et résultats Origin.</small></div><span class="badge">ORIGIN ACTIF</span></div>';
+    } else {
+      controlEl.innerHTML = '<p class="empty">Erreur statut Origin : ' + esc(controlResult.error) + '</p>';
+    }
+
+    if (shadowResult.ok) {
+      const shadow = shadowResult.data || {};
       const st = shadow.totals || {};
-      const byAsset = shadow.recommendations || [];
-      $("#v2-shadow-report").innerHTML = '<div class="item"><div><b>Shadow V2 — Apprentissage depuis Origin</b><small>' + esc(st.trades || 0) + ' trades clôturés · ' + esc(st.wins || 0) + ' TP · ' + esc(st.losses || 0) + ' SL · R moyen : ' + esc(st.avg_r == null ? "—" : st.avg_r) + '</small><small>Source : signal_learning · aucun scan marché autonome · aucune modification automatique du moteur Origin.</small></div><span class="badge">APPRENTISSAGE</span></div>' + (byAsset.length ? '<div class="table-wrap"><table><thead><tr><th>Actif</th><th>Stratégie</th><th>Trades</th><th>TP</th><th>SL</th><th>R moyen</th><th>État</th></tr></thead><tbody>' + byAsset.map(x=>'<tr><td data-label="Actif">'+esc(x.symbol)+'</td><td data-label="Stratégie">'+esc(x.strategy)+'</td><td data-label="Trades">'+esc(x.trades)+'</td><td data-label="TP">'+esc(x.wins||0)+'</td><td data-label="SL">'+esc(x.losses||0)+'</td><td data-label="R moyen">'+esc(x.avg_r==null?"—":x.avg_r)+'</td><td data-label="État">'+esc(x.status)+(x.recommendation_stage==="preliminary"?" · Préliminaire":"")+'</td></tr>').join('') + '</tbody></table></div>' : '<p class="empty">En attente de trades Origin clôturés et capturés.</p>');
-      $("#learning-recommendations").innerHTML = rows.length ? rows.map(x => '<div class="item"><div><b>' + esc(x.symbol) + ' · ' + esc(x.strategy) + '</b><small>' + esc(x.status) + ' · ' + esc(x.recommendation) + '</small><small>Échantillon : ' + esc(x.evidence.trades) + ' trades · Win rate : ' + esc(x.evidence.win_rate) + '% · R moyen : ' + esc(x.evidence.avg_r) + '</small></div>' + (x.status === 'pending' ? '<div class="acts"><button class="btn ghost sm" data-learning-approve="' + esc(x.id) + '">Approuver</button><button class="btn ghost sm danger" data-learning-reject="' + esc(x.id) + '">Refuser</button></div>' : '<span class="badge">' + esc(x.status) + '</span>') + '</div>').join('') : '<p class="empty">Aucune recommandation enregistrée. Génère une analyse après accumulation de données.</p>';
-    } catch(e) { $("#learning-control").innerHTML = '<p class="empty">' + esc(e.message) + '</p>'; }
+      const byAsset = Array.isArray(shadow.recommendations) ? shadow.recommendations : [];
+      reportEl.innerHTML = '<div class="item"><div><b>Shadow V2 — Apprentissage depuis Origin</b><small>' + esc(st.trades || 0) + ' trades clôturés · ' + esc(st.wins || 0) + ' TP · ' + esc(st.losses || 0) + ' SL · R moyen : ' + esc(st.avg_r == null ? "—" : st.avg_r) + '</small><small>Source : signal_learning · aucun scan marché autonome · aucune modification automatique du moteur Origin.</small></div><span class="badge">APPRENTISSAGE</span></div>' + (byAsset.length ? '<div class="table-wrap"><table><thead><tr><th>Actif</th><th>Stratégie</th><th>Trades</th><th>TP</th><th>SL</th><th>R moyen</th><th>État</th></tr></thead><tbody>' + byAsset.map(x => '<tr><td data-label="Actif">' + esc(x.symbol) + '</td><td data-label="Stratégie">' + esc(x.strategy) + '</td><td data-label="Trades">' + esc(x.trades) + '</td><td data-label="TP">' + esc(x.wins || 0) + '</td><td data-label="SL">' + esc(x.losses || 0) + '</td><td data-label="R moyen">' + esc(x.avg_r == null ? "—" : x.avg_r) + '</td><td data-label="État">' + esc(x.status) + (x.recommendation_stage === "preliminary" ? " · Préliminaire" : "") + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="empty">Aucun trade Origin clôturé et classé pour le moment.</p>');
+    } else {
+      reportEl.innerHTML = '<p class="empty">Impossible de charger le rapport V2 : ' + esc(shadowResult.error) + '. Vérifie la route /api/admin/learning/v2 et les journaux du Worker.</p>';
+    }
+
+    if (rowsResult.ok && Array.isArray(rowsResult.data)) {
+      const rows = rowsResult.data;
+      recommendationsEl.innerHTML = rows.length ? rows.map(x => '<div class="item"><div><b>' + esc(x.symbol) + ' · ' + esc(x.strategy) + '</b><small>' + esc(x.status) + ' · ' + esc(x.recommendation) + '</small><small>Échantillon : ' + esc(x.evidence && x.evidence.trades != null ? x.evidence.trades : "—") + ' trades · Win rate : ' + esc(x.evidence && x.evidence.win_rate != null ? x.evidence.win_rate : "—") + '% · R moyen : ' + esc(x.evidence && x.evidence.avg_r != null ? x.evidence.avg_r : "—") + '</small></div>' + (x.status === 'pending' ? '<div class="acts"><button class="btn ghost sm" data-learning-approve="' + esc(x.id) + '">Approuver</button><button class="btn ghost sm danger" data-learning-reject="' + esc(x.id) + '">Refuser</button></div>' : '<span class="badge">' + esc(x.status) + '</span>') + '</div>').join('') : '<p class="empty">Aucune recommandation enregistrée pour le moment.</p>';
+    } else {
+      recommendationsEl.innerHTML = '<p class="empty">Impossible de charger les recommandations : ' + esc(rowsResult.ok ? "réponse API inattendue" : rowsResult.error) + '</p>';
+    }
   }
   $("#learning-generate").addEventListener("click", async () => { try { const r=await post("/api/admin/learning/recommendations/generate",{}); flash(r.created + " nouvelle(s) recommandation(s)"); await loadLearningV2(); } catch(e) { flash(e.message); } });
   $("#learning-origin").addEventListener("click", async () => { if(!confirm("Activer le moteur historique Origin ?")) return; try { await post("/api/admin/learning/engine",{engine:"origin"}); flash("Moteur Origin activé"); await loadLearningV2(); } catch(e) { flash(e.message); } });
