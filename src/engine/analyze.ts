@@ -11,7 +11,7 @@ import { CFG, Profile } from "./config";
 export interface TfStat { close: number; sma50: number; smaSlow: number; slowPeriod: 100 | 200; trend: "up" | "down" | "mixed"; rsi: number; atr: number }
 export interface Analysis {
   symbol: string; price: number; atr: number; time: number;
-  m15: { available: boolean; structure: Structure; displacement: { dir: Dir | null; strength: number; barsAgo: number } | null; zones: Zone[] };
+  m15: { available: boolean; close: number | null; structure: Structure; displacement: { dir: Dir | null; strength: number; barsAgo: number } | null; crt: CRTSetup | null; zones: Zone[] };
   h1: TfStat; h4: TfStat; d1: TfStat;
   structure: Structure; zones: Zone[]; htfZones: Zone[]; sweeps: Sweep[]; wyckoff: WyckoffInfo; patterns: PatternInfo[];
   pd: { hi: number; lo: number; eq: number; pos: number }; eq: { highs: number[]; lows: number[] };
@@ -61,7 +61,7 @@ export function buildAnalysis(symbol: string, h1: Candle[], h4: Candle[], d1: Ca
   const A = lastOf(a1);
   return {
     symbol, price: lastOf(h1).c, atr: A, time: lastOf(h1).t,
-    m15: { available: m15Available, structure: m15Structure, displacement, zones: m15Available ? [...detectOB(m15, a15, "M15", 48), ...detectFVG(m15, a15, "M15", 48)] : [] },
+    m15: { available: m15Available, close: m15Available ? m15[m15.length - 1].c : null, structure: m15Structure, displacement, crt: m15Available ? detectCRT(m15, 8, 3) : null, zones: m15Available ? [...detectOB(m15, a15, "M15", 48), ...detectFVG(m15, a15, "M15", 48)] : [] },
     h1: tfStat(h1, 100), h4: tfStat(h4, 100), d1: tfStat(d1, 200),
     structure: marketStructure(h1, piv1, 3, 12),
     zones: [...detectOB(h1, a1, "H1"), ...detectFVG(h1, a1, "H1"), ...detectSD(h1, a1, "H1"), ...detectBreakerBlocks(h1, a1, "H1")],
@@ -79,7 +79,7 @@ export const roundP = (x: number, ref: number) => Number(x.toFixed(ref >= 10 ? (
 /** Choisit l'invalidation structurelle valide la plus proche du prix, puis ajoute un buffer ATR.
  * Les zones du mauvais côté du prix sont ignorées ; le sweep n'élargit le stop que s'il est cohérent.
  */
-export function structuralStop(price: number, atrNow: number, dir: Dir, zones: Zone[], sweep: Sweep | undefined) {
+export function structuralStop(price: number, atrNow: number, dir: Dir, zones: Zone[], sweep: Sweep | undefined, crtSweepExtreme?: number | null) {
   const buy = dir === "BUY";
   const levels = zones
     .filter((z) => z.dir === dir)
@@ -87,14 +87,20 @@ export function structuralStop(price: number, atrNow: number, dir: Dir, zones: Z
     .filter((level) => Number.isFinite(level) && (buy ? level < price : level > price));
   const nearest = levels.length ? (buy ? Math.max(...levels) : Math.min(...levels)) : (buy ? price - 1.2 * atrNow : price + 1.2 * atrNow);
   const validSweep = sweep && (buy ? sweep.wick < price : sweep.wick > price) ? sweep.wick : null;
-  const invalidation = validSweep === null ? nearest : (buy ? Math.min(nearest, validSweep) : Math.max(nearest, validSweep));
+  const validCrtExtreme = Number.isFinite(crtSweepExtreme) && (buy ? Number(crtSweepExtreme) < price : Number(crtSweepExtreme) > price) ? Number(crtSweepExtreme) : null;
+  const invalidations = [nearest, validSweep, validCrtExtreme].filter((x): x is number => x !== null);
+  const invalidation = buy ? Math.min(...invalidations) : Math.max(...invalidations);
   const sl = buy ? invalidation - 0.25 * atrNow : invalidation + 0.25 * atrNow;
   return { sl, riskAtr: Math.abs(price - sl) / atrNow, reference: invalidation };
 }
 
 // Évalue un sens (BUY/SELL) : conditions obligatoires (gates) + score de confluence.
 export function evaluate(an: Analysis, dir: Dir, ctx: EvalCtx): Evaluation {
-  const buy = dir === "BUY", sg = buy ? 1 : -1, A = an.atr, P = an.price;
+  const crtM15Candidate = an.m15.crt?.dir === dir ? an.m15.crt : null;
+  const crtM15Confirmed = !!crtM15Candidate && an.m15.close !== null && (dir === "BUY"
+    ? an.m15.close > crtM15Candidate.midpoint && an.m15.close < crtM15Candidate.high
+    : an.m15.close < crtM15Candidate.midpoint && an.m15.close > crtM15Candidate.low);
+  const buy = dir === "BUY", sg = buy ? 1 : -1, A = an.atr, P = crtM15Confirmed ? an.m15.close! : an.price;
   const upT = buy ? "up" : "down", oppT = buy ? "down" : "up";
   const reasons: string[] = [], tags = new Set<string>(["MM50/MM100 H1-H4 + MM200 D1"]), gates: Gate[] = [];
   let score = 0;
@@ -158,22 +164,29 @@ export function evaluate(an: Analysis, dir: Dir, ctx: EvalCtx): Evaluation {
   else if (patPending) { score += 2; reasons.push(`figure en formation : ${patPending.name}`); }
   const rej = an.rejection === dir;
   if (rej) { score += 3; reasons.push("bougie de rejet sur la zone"); }
-  const crtAligned = an.crt?.dir === dir;
-  if (crtAligned) { score += 10; tags.add("CRT"); reasons.push(`CRT ${dirFr} : sweep puis réintégration de la range ${roundP(an.crt!.low, P)}–${roundP(an.crt!.high, P)} (bougie de référence)`); }
+  const crtM15 = crtM15Candidate;
+  const crtM15Reclaim = crtM15Confirmed;
+  const crtAligned = an.crt?.dir === dir || crtM15Confirmed;
+  if (an.crt?.dir === dir) { score += 10; tags.add("CRT"); reasons.push(`CRT H1 ${dirFr} : sweep puis réintégration de la range ${roundP(an.crt.low, P)}–${roundP(an.crt.high, P)} (bougie de référence)`); }
+  if (crtM15 && crtM15Reclaim) {
+    score += 10; tags.add("ICT CRT Sweep + Reclaim M15"); tags.add("CRT");
+    reasons.push(`ICT CRT Sweep + Reclaim M15 confirmé : range ${roundP(crtM15.low, P)}–${roundP(crtM15.high, P)}, extrême balayé ${roundP(crtM15.sweepExtreme, P)}, réintégration et maintien au-delà du midpoint`);
+  }
   if (an.killzone.active) { score += 2; tags.add(`ICT Killzone ${an.killzone.name}`); reasons.push(`ICT Kill Zone ${an.killzone.name} active (${an.killzone.localTime})`); }
   const trig = !!sweep || evAligned || !!wy || !!pat || rej || crtAligned;
   gate("Déclencheur", trig, trig ? "au moins une confirmation (sweep, BOS/CHoCH/MSS, CRT, Wyckoff, figure ou rejet)" : "aucune confirmation (sweep, BOS/CHoCH/MSS, CRT, Wyckoff, figure, rejet)");
 
   // Confirmation d'entrée M15 : cassure de structure récente + déplacement impulsif dans le même sens.
   const m15Event = an.m15.structure.event;
-  const m15StructureOk = !an.m15.available || (!!m15Event && m15Event.dir === dir && m15Event.barsAgo <= 4);
-  const m15DisplacementOk = !an.m15.available || (an.m15.displacement?.dir === dir && an.m15.displacement.barsAgo <= 2);
-  if (an.m15.available && m15StructureOk) { score += 6; tags.add("M15"); reasons.push(`structure M15 ${m15Event!.type} confirmée (${m15Event!.barsAgo} bougie(s))`); }
-  if (an.m15.available && m15DisplacementOk) { score += 8; tags.add("Displacement M15"); reasons.push(`déplacement M15 ${dirFr} (force ${an.m15.displacement!.strength.toFixed(2)} ATR pondéré)`); }
+  const m15CrtConfirmed = crtM15Confirmed;
+  const m15StructureOk = !an.m15.available || (!!m15Event && m15Event.dir === dir && m15Event.barsAgo <= 4) || m15CrtConfirmed;
+  const m15DisplacementOk = !an.m15.available || (an.m15.displacement?.dir === dir && an.m15.displacement.barsAgo <= 2) || m15CrtConfirmed;
+  if (an.m15.available && m15StructureOk) { if (m15CrtConfirmed) reasons.push("confirmation de structure M15 fournie par le sweep/reclaim CRT"); else { score += 6; tags.add("M15"); reasons.push(`structure M15 ${m15Event!.type} confirmée (${m15Event!.barsAgo} bougie(s))`); } }
+  if (an.m15.available && m15DisplacementOk) { if (m15CrtConfirmed) reasons.push("confirmation directionnelle M15 fournie par la réintégration CRT"); else { score += 8; tags.add("Displacement M15"); reasons.push(`déplacement M15 ${dirFr} (force ${an.m15.displacement!.strength.toFixed(2)} ATR pondéré)`); } }
   const m15Zones = an.m15.available ? an.m15.zones.filter((z) => z.dir === dir && P >= z.bottom - 0.15 * A && P <= z.top + 0.15 * A) : [];
   if (m15Zones.length) { score += 3; tags.add("POI M15"); reasons.push(`retour dans une zone ${m15Zones[0].kind} M15`); }
-  gate("Structure M15", m15StructureOk, !an.m15.available ? "non évaluée : historique M15 absent (backtest H1/H4/D1)" : m15StructureOk ? `${m15Event!.type} ${dirFr} récent` : "pas de BOS/CHoCH/MSS M15 récent dans le sens du signal");
-  gate("Déplacement M15", m15DisplacementOk, !an.m15.available ? "non évalué : historique M15 absent (backtest H1/H4/D1)" : m15DisplacementOk ? `impulsion ${dirFr}, clôture proche de l'extrême` : "pas de bougie impulsive M15 confirmée dans le sens du signal");
+  gate("Structure M15", m15StructureOk, !an.m15.available ? "non évaluée : historique M15 absent (backtest H1/H4/D1)" : m15CrtConfirmed ? "sweep/reclaim CRT M15 confirmé" : m15StructureOk ? `${m15Event!.type} ${dirFr} récent` : "pas de BOS/CHoCH/MSS M15 récent dans le sens du signal");
+  gate("Déplacement M15", m15DisplacementOk, !an.m15.available ? "non évalué : historique M15 absent (backtest H1/H4/D1)" : m15CrtConfirmed ? "réintégration CRT et maintien du midpoint confirmés" : m15DisplacementOk ? `impulsion ${dirFr}, clôture proche de l'extrême` : "pas de bougie impulsive M15 confirmée dans le sens du signal");
 
   // 5. Premium / discount, RSI
   const inGood = buy ? an.pd.pos <= 0.5 : an.pd.pos >= 0.5;
@@ -183,7 +196,7 @@ export function evaluate(an: Analysis, dir: Dir, ctx: EvalCtx): Evaluation {
 
   // 6. Niveaux : SL structurel, TP en multiples de R
   const allPoi = [...poi, ...htfPoi];
-  const stop = structuralStop(P, A, dir, allPoi, sweep);
+  const stop = structuralStop(P, A, dir, allPoi, sweep, m15CrtConfirmed ? crtM15!.sweepExtreme : null);
   const sl = roundP(stop.sl, P);
   const risk = Math.abs(P - sl);
   gate("Risque / SL", stop.riskAtr <= CFG.maxRiskAtr, `SL structurel à ${stop.riskAtr.toFixed(2)} ATR (max ${CFG.maxRiskAtr}) ; buffer 0,25 ATR ; aucune extension artificielle à 0,8 ATR`);
