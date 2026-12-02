@@ -14,7 +14,7 @@ const MIN_HOLDOUT = 10;
 export function evaluateAdaptiveBucket(rows: Array<{r_multiple:number; created_at:number}>, symbol:string, strategy:string): AdaptiveInsight {
   const sorted=[...rows].filter(x=>Number.isFinite(x.r_multiple) && Number.isFinite(x.created_at)).sort((a,b)=>a.created_at-b.created_at);
   const n=sorted.length;
-  const split=Math.floor(n*0.7);
+  const split=Math.floor(n*2/3);
   const train=sorted.slice(0,split), hold=sorted.slice(split);
   const avg=(a:typeof sorted)=>a.length ? a.reduce((s,x)=>s+x.r_multiple,0)/a.length : null;
   const tr=avg(train), ho=avg(hold);

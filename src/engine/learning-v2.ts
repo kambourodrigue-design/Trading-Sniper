@@ -8,8 +8,10 @@ export interface LearningV2Recommendation extends LearningV2Row {
   status: "insufficient_data" | "promising" | "underperforming" | "neutral";
   confidence: "low" | "medium" | "high";
   rationale: string;
+  recommendation_stage?: "observation" | "preliminary" | "validation_candidate";
 }
-const MIN_TRADES = 30;
+const MIN_PRELIMINARY_TRADES = 15;
+const MIN_VALIDATED_TRADES = 30;
 function wilsonLower(wins: number, n: number): number {
   if (!n) return 0;
   const z = 1.96, p = wins / n, z2 = z * z;
@@ -32,9 +34,9 @@ export async function learningV2Report(env: Env) {
     const lower = wilsonLower(wins, n);
     let status: LearningV2Recommendation["status"] = "neutral";
     let rationale = "Échantillon suffisant, mais aucun avantage statistique clair n'est établi.";
-    if (n < MIN_TRADES) {
+    if (n < MIN_PRELIMINARY_TRADES) {
       status = "insufficient_data";
-      rationale = `Seulement ${n}/${MIN_TRADES} trades clôturés : continuer l'observation.`;
+      rationale = `Seulement ${n}/${MIN_PRELIMINARY_TRADES} trades clôturés : continuer l'observation.`;
     } else if (avgR >= 0.15 && lower >= 0.35) {
       status = "promising";
       rationale = `Espérance moyenne positive (${avgR.toFixed(2)}R) et borne prudente du taux de réussite à ${(lower * 100).toFixed(1)}%.`;
@@ -42,9 +44,12 @@ export async function learningV2Report(env: Env) {
       status = "underperforming";
       rationale = `Espérance moyenne négative (${avgR.toFixed(2)}R) : configuration à surveiller, pas à supprimer automatiquement.`;
     }
+    const preliminary = n >= MIN_PRELIMINARY_TRADES && n < MIN_VALIDATED_TRADES;
+    if (preliminary) rationale = `PRÉLIMINAIRE — ${n}/${MIN_VALIDATED_TRADES} trades : ${rationale} Confiance faible ; confirmer avec 30 trades et au moins 10 observations de validation chronologique.`;
     return { ...row, trades: n, wins, losses: Number(row.losses), avg_r: row.avg_r === null ? null : avgR,
       win_rate: n ? Math.round(wins / n * 1000) / 10 : null, status,
-      confidence: n >= 100 ? "high" : n >= MIN_TRADES ? "medium" : "low", rationale };
+      confidence: n >= 100 ? "high" : n >= MIN_VALIDATED_TRADES ? "medium" : "low", rationale,
+      recommendation_stage: n >= MIN_VALIDATED_TRADES ? "validation_candidate" : n >= MIN_PRELIMINARY_TRADES ? "preliminary" : "observation" };
   });
   const totals = await env.DB.prepare(`
     SELECT COUNT(*) trades,
@@ -55,8 +60,10 @@ export async function learningV2Report(env: Env) {
   `).first();
   const adaptive = await adaptiveLearningReport(env);
   return { version: 2, mode: "origin_learning_only", source: "signal_learning", live_parameters_modified: false, adaptive,
-    minimum_trades_per_bucket: MIN_TRADES,
+    minimum_trades_per_bucket: MIN_PRELIMINARY_TRADES,
+    preliminary_recommendation_minimum: MIN_PRELIMINARY_TRADES,
+    validated_recommendation_minimum: MIN_VALIDATED_TRADES,
     safety: ["Source exclusive : signaux et résultats du moteur Origin", "Résultats clôturés uniquement",
-      "Minimum de 30 trades par actif/configuration", "Validation hors-échantillon obligatoire avant activation"],
+      "Recommandations préliminaires à partir de 15 trades par actif/configuration", "Validation renforcée à partir de 30 trades et au moins 10 trades hors-échantillon", "Aucune activation ou modification automatique d’Origin"],
     totals, recommendations };
 }
