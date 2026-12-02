@@ -444,7 +444,7 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))!important}
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
     document.querySelectorAll(".tab").forEach((x) => x.classList.remove("on")); t.classList.add("on");
     ["ov", "us", "sg", "bt", "learn"].forEach((id) => $("#" + id).classList.toggle("hidden", id !== t.dataset.t));
-    if (t.dataset.t === "ov") loadStats(); if (t.dataset.t === "us") loadUsers(); if (t.dataset.t === "sg") loadSignals(); if (t.dataset.t === "learn") loadLearning();
+    if (t.dataset.t === "ov") loadStats(); if (t.dataset.t === "us") loadUsers(); if (t.dataset.t === "sg") loadSignals(); if (t.dataset.t === "learn") { loadLearning(); loadLearningV2(); }
   }));
 
   function parseTs(v) {
