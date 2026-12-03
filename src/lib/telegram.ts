@@ -6,6 +6,7 @@ const n = (x: number | null | undefined) => (x == null ? "—" : String(x));
 import { getFxUsdRates } from "./prices";
 import { summarizeCounts } from "../engine/metrics";
 import type { FxUsdRates } from "./prices";
+import type { DxyObservation } from "./dxy-observer";
 
 const DISCLAIMER = "⚠️ Aide à la décision, pas un conseil financier. Risque de perte en capital.";
 
@@ -43,6 +44,7 @@ export interface SigInfo {
   symbol: string; direction: string; entry: number | null; stop_loss: number | null; tp1: number | null; tp2: number | null; tp3: number | null;
   confidence?: number | null; rr_ratio?: string | null; strategy?: string | null; reasoning?: string | null; source?: string;
   votes?: Array<{ provider: string; confidence: number; reasoning?: string }>;
+  dxy?: DxyObservation;
 }
 const AI_NAME: Record<string, string> = { openai: "GPT-6", deepseek: "DeepSeek", gemini: "Gemini", claude: "Claude" };
 const directionEmoji = (direction: string) => direction === "BUY" ? "🟢📈" : direction === "SELL" ? "🔴📉" : "⚪";
@@ -64,8 +66,18 @@ export async function signalMessage(env: Env, s: SigInfo): Promise<string> {
       lines.push(`${label === "SL" ? "🔻" : "🔹"} ${label} : ${result}`);
     }
   }
+  if (s.dxy) {
+    const d = s.dxy;
+    const corr = d.correlation == null ? "n/d" : `${d.correlation >= 0 ? "+" : ""}${d.correlation.toFixed(2)}`;
+    const score = d.score > 0 ? `+${d.score}` : String(d.score);
+    const verdict = d.verdict === "confirmation" ? "🟢 CONFIRME" : d.verdict === "contradiction" ? "🟠 CONTREDIT" : d.verdict === "indisponible" ? "⚪ INDISPONIBLE" : "⚪ NEUTRE";
+    lines.push("", "💵 <b>DXY INTERMARKET — MODE OBSERVATION</b>", `Score expérimental : <b>${score}/10</b> · ${verdict}`, `Tendance : H1 ${esc(d.h1)} · H4 ${esc(d.h4)} · D1 ${esc(d.d1)}`, `Corrélation glissante actif/DXY : <b>${corr}</b> (${d.samples} observations)`, `Divergence : <b>${esc(d.divergence)}</b>`, `<i>${esc(d.detail)}</i>`, "ℹ️ Score DXY indépendant : aucun effet sur le score officiel, les filtres ou les SL/TP d'Origin.");
+  }
   if (s.strategy) lines.push("", `🧠 <b>Stratégie utilisée</b> : ${esc(s.strategy)}`);
-  if (s.reasoning) lines.push(`📋 <b>Lecture du setup</b> : <i>${esc(s.reasoning.slice(0, 650))}</i>`);
+  if (s.reasoning) {
+    const setupText = s.reasoning.split("\n").filter(x => !x.startsWith("DXY OBSERVATION")).join("\n");
+    if (setupText) lines.push(`📋 <b>Lecture du setup</b> : <i>${esc(setupText.slice(0, 650))}</i>`);
+  }
   if (s.votes?.length) lines.push("", "🤖 <b>Validation des IA</b>", ...s.votes.map((v) => `• ${esc(AI_NAME[v.provider] ?? v.provider)} (${v.confidence}%)${v.reasoning ? ` : ${esc(v.reasoning.slice(0, 170))}` : ""}`));
   lines.push("", `⚙️ Origine : ${sourceLabel(s.source)}`, "📌 Suivi automatique des TP, du stop et de la clôture.", "", DISCLAIMER);
   return lines.join("\n");
