@@ -225,3 +225,29 @@ html { scroll-behavior: smooth; }
   ::view-transition-old(root),
   ::view-transition-new(root) { animation: none !important; }
 }
+
+
+/* Correctif navigation persistante : largeur et grille suivent le nombre réel d'onglets. */
+.lx-nav {
+  --lx-count: 5;
+  grid-template-columns: repeat(var(--lx-count), minmax(0, 1fr));
+  max-width: calc(100vw - 16px);
+  overflow: visible;
+}
+.lx-pill {
+  width: calc((100% - var(--lx-pad) * 2) / var(--lx-count));
+  transform: translate3d(calc(var(--i) * 100%), 0, 0);
+  will-change: transform;
+}
+.lx-item { min-width: 0; overflow: hidden; }
+.lx-item span {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 390px) {
+  .lx-nav { width: calc(100% - 12px); --lx-pad: 5px; }
+  .lx-item { font-size: 10px; gap: 4px; padding-left: 1px; padding-right: 1px; }
+  .lx-item svg { width: 22px; height: 22px; }
+}

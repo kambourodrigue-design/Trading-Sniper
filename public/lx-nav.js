@@ -1,52 +1,51 @@
-/* Lucide — navigation unifiée et transitions fiables.
-   L'onglet actif est déterminé par l'URL, jamais par une valeur copiée dans chaque page. */
+/* Lucide — navigation horizontale robuste.
+   L'index actif est calculé depuis les liens réellement présents dans la barre,
+   sans dépendre d'index codés en dur dans les pages. */
 (function () {
   'use strict';
   var nav = document.querySelector('.lx-nav');
   if (!nav) return;
+  var items = Array.prototype.slice.call(nav.querySelectorAll('a.lx-item'));
+  if (!items.length) return;
 
-  var items = Array.prototype.slice.call(nav.querySelectorAll('.lx-item'));
   var path = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
-  var groups = {
-    0: ['/'],
-    1: ['/scanner.html', '/multi-timeframe.html', '/history.html',
-        '/performance.html', '/academy.html', '/backtest-report.html',
-        '/backtest-replay.html'],
-    2: ['/subscription.html'],
-    3: ['/dashboard.html'],
-    4: ['/admin.html', '/admin']
-  };
-  var current = 0;
-  Object.keys(groups).some(function (key) {
-    if (groups[key].indexOf(path) !== -1) {
-      current = Number(key);
-      return true;
-    }
-    return false;
+  if (path === '/index.html') path = '/';
+  var featurePages = ['/scanner.html', '/multi-timeframe.html', '/history.html',
+    '/performance.html', '/academy.html', '/backtest-report.html', '/backtest-replay.html'];
+  var current = items.findIndex(function (item) {
+    try {
+      var target = new URL(item.getAttribute('href'), window.location.origin).pathname.replace(/\/+$/, '') || '/';
+      if (target === '/index.html') target = '/';
+      return target === path || (target === '/scanner.html' && featurePages.indexOf(path) !== -1);
+    } catch (e) { return false; }
   });
+  if (current < 0) current = 0;
 
+  nav.style.setProperty('--lx-count', String(items.length));
   nav.style.setProperty('--i', String(current));
   items.forEach(function (item, index) {
-    if (index === current) item.setAttribute('aria-current', 'page');
-    else item.removeAttribute('aria-current');
+    if (index === current) {
+      item.setAttribute('aria-current', 'page');
+      item.setAttribute('aria-current-index', String(index));
+    } else {
+      item.removeAttribute('aria-current');
+      item.removeAttribute('aria-current-index');
+    }
   });
 
-  /* N'anime que les navigations réellement déclenchées depuis cette barre.
-     Évite les positions résiduelles après une ouverture directe ou un rechargement. */
   var from = null;
   try {
-    var stored = sessionStorage.getItem('lx_nav_from');
+    var stored = sessionStorage.getItem('lx_nav_from_v2');
     if (stored !== null) {
       var parsed = Number(stored);
       if (Number.isInteger(parsed) && parsed >= 0 && parsed < items.length) from = parsed;
-      sessionStorage.removeItem('lx_nav_from');
+      sessionStorage.removeItem('lx_nav_from_v2');
     }
   } catch (e) {}
 
-  var reduce = window.matchMedia &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!reduce && from !== null && from !== current && nav.querySelector('.lx-pill')) {
-    var pill = nav.querySelector('.lx-pill');
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var pill = nav.querySelector('.lx-pill');
+  if (!reduce && from !== null && from !== current && pill) {
     nav.style.setProperty('--i', String(from));
     pill.style.transition = 'none';
     void pill.offsetWidth;
@@ -56,14 +55,11 @@
     });
   }
 
-  items.forEach(function (item) {
-    item.addEventListener('click', function () {
-      var href = item.getAttribute('href');
-      if (!href || href.charAt(0) === '#') return;
-      try { sessionStorage.setItem('lx_nav_from', String(current)); } catch (e) {}
-    });
-  });
-
-  /* Conserve une navigation native : aucun routeur artificiel, aucun rechargement AJAX.
-     Le navigateur garde ainsi son historique, ses URL et le comportement Retour. */
+  nav.addEventListener('click', function (event) {
+    var item = event.target.closest && event.target.closest('a.lx-item');
+    if (!item || !nav.contains(item)) return;
+    var index = items.indexOf(item);
+    if (index < 0 || item.target === '_blank' || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    try { sessionStorage.setItem('lx_nav_from_v2', String(current)); } catch (e) {}
+  }, true);
 })();
