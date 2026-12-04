@@ -47,6 +47,9 @@
   .signal .pair { font-family:'Space Grotesk',sans-serif; font-size:1.2rem; font-weight:700; margin-top:6px; }
   .signal .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:12px; }
   .signal .box { background:rgba(255,255,255,.15); border-radius:9px; padding:8px 6px; text-align:center; }
+  .signal .box.tp3-box { grid-column:1 / -1; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 14px; text-align:left; background:rgba(255,255,255,.22); }
+  .signal .box.tp3-box span { font-size:.78rem; font-weight:700; letter-spacing:.02em; }
+  .signal .box.tp3-box b { font-size:.95rem; }
   .signal .box span { display:block; font-size:.65rem; opacity:.85; }
   .signal .box b { font-family:'Space Grotesk',sans-serif; font-size:.88rem; }
   .signal .why { margin-top:10px; font-size:.78rem; opacity:.9; }
@@ -339,7 +342,7 @@ main.wrap{min-width:0}
 
 </main>
 
-<div class="lx-nav" role="navigation" aria-label="Navigation principale" style="--i:3">
+<div class="lx-nav" role="navigation" aria-label="Navigation principale">
 <i class="lx-pill" aria-hidden="true"></i>
 <a class="lx-item" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/></svg><span>Accueil</span></a>
 <a class="lx-item" href="/scanner.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg><span>Fonctions</span></a>
@@ -387,8 +390,10 @@ main.wrap{min-width:0}
     const levels = s.locked
       ? '<div class="why">🔒 Abonne-toi (ou passe au plan Pro pour cet actif) pour voir Entry, Stop Loss et Take Profits.</div>'
       : '<div class="grid">' +
-        [["Entry", s.entry], ["SL", s.stop_loss], ["TP1", s.tp1], ["TP2", s.tp2]].map((x) => '<div class="box"><span>' + x[0] + "</span><b>" + (x[1] == null ? "—" : x[1]) + "</b></div>").join("") + "</div>" +
-        (s.tp3 != null ? '<div class="why">TP3 : ' + s.tp3 + "</div>" : "");
+        [["Entry", s.entry], ["SL", s.stop_loss], ["TP1", s.tp1], ["TP2", s.tp2]]
+          .map((x) => '<div class="box"><span>' + x[0] + "</span><b>" + (x[1] == null ? "—" : x[1]) + "</b></div>").join("") +
+        (s.tp3 != null ? '<div class="box tp3-box"><span>TP3</span><b>' + s.tp3 + "</b></div>" : "") +
+        "</div>";
     const NAMES = { openai: "GPT-6", deepseek: "DeepSeek", gemini: "Gemini", claude: "Claude" };
     const classifyReason = (value) => {
       const x = value.toLowerCase();
