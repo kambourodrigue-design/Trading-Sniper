@@ -66,7 +66,11 @@
   .history-result.loss { background:var(--red-bg); color:var(--red); }
   .history-result.win { background:var(--green-bg); color:var(--green); }
   .history-meta { color:var(--ink-soft); font-size:.76rem; margin-top:6px; }
-  @media(max-width:560px){ .history-table { min-width:570px; } }
+  .trade-switch { display:flex; gap:8px; padding:6px; margin:0 0 14px; border:1px solid var(--line); border-radius:16px; background:var(--surface); position:sticky; top:calc(86px + env(safe-area-inset-top,0px)); z-index:8; box-shadow:0 8px 22px -16px rgba(80,50,130,.5); }
+  .trade-switch button { flex:1 1 50%; min-width:0; border:0; border-radius:11px; padding:12px 10px; background:transparent; color:var(--ink-soft); font:700 .88rem 'Inter',sans-serif; cursor:pointer; transition:background .18s ease,color .18s ease,box-shadow .18s ease; }
+  .trade-switch button[aria-selected="true"] { color:#fff; background:linear-gradient(135deg,#7C3AED,#C026D3); box-shadow:0 5px 14px -6px rgba(124,58,237,.8); }
+  .trade-panel[hidden] { display:none !important; }
+  @media(max-width:560px){ .history-table { min-width:570px; } .trade-switch { top:calc(82px + env(safe-area-inset-top,0px)); } .trade-switch button { padding:11px 7px; font-size:.82rem; } }
   .hidden { display:none !important; }
   .spin { display:inline-block; width:14px; height:14px; border:2px solid rgba(124,58,237,.25); border-top-color:var(--violet); border-radius:50%; animation:sp .7s linear infinite; }
   @keyframes sp { to { transform:rotate(360deg); } }
@@ -316,12 +320,17 @@ main.wrap{min-width:0}
       <p class="chart-note">Graphiques : <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a></p>
     </section>
 
-    <section class="card">
+    <div class="trade-switch" role="tablist" aria-label="Navigation des trades">
+      <button type="button" id="tab-live-trades" role="tab" aria-controls="panel-live-trades" aria-selected="true">Trade en direct</button>
+      <button type="button" id="tab-trade-history" role="tab" aria-controls="panel-trade-history" aria-selected="false">Historique</button>
+    </div>
+
+    <section class="card trade-panel" id="panel-live-trades" role="tabpanel" aria-labelledby="tab-live-trades">
       <div class="row"><h2 style="margin:0">Signaux en direct</h2><button class="btn btn-ghost" id="refresh-signals" style="padding:7px 12px; font-size:.78rem">Actualiser</button></div>
       <div id="signals-list" style="margin-top:14px"></div>
     </section>
 
-    <section class="card" id="trade-history-card">
+    <section class="card trade-panel" id="panel-trade-history" role="tabpanel" aria-labelledby="tab-trade-history" hidden>
       <div class="row"><div><h2 style="margin:0">Historique des trades</h2><p class="history-meta">Trades clôturés et résultats enregistrés par le suivi Lucide</p></div><button class="btn btn-ghost" id="refresh-history" type="button" style="padding:7px 12px;font-size:.78rem">Actualiser</button></div>
       <div id="trade-history-content" class="empty"><span class="spin"></span> Chargement de l'historique…</div>
       <div class="row" style="margin-top:12px;justify-content:flex-end"><a href="/history.html" style="font-size:.78rem;font-weight:700;color:var(--violet)">Voir tout l'historique ↗</a></div>
@@ -534,6 +543,24 @@ main.wrap{min-width:0}
     }
   }
   $("#refresh-history")?.addEventListener("click", loadHistory);
+
+  // Navigation horizontale entre les trades ouverts et l'historique.
+  (function initTradeTabs() {
+    const liveTab = $("#tab-live-trades");
+    const historyTab = $("#tab-trade-history");
+    const livePanel = $("#panel-live-trades");
+    const historyPanel = $("#panel-trade-history");
+    if (!liveTab || !historyTab || !livePanel || !historyPanel) return;
+    function activateTradeTab(which) {
+      const showLive = which === "live";
+      liveTab.setAttribute("aria-selected", String(showLive));
+      historyTab.setAttribute("aria-selected", String(!showLive));
+      livePanel.hidden = !showLive;
+      historyPanel.hidden = showLive;
+    }
+    liveTab.addEventListener("click", () => activateTradeTab("live"));
+    historyTab.addEventListener("click", () => activateTradeTab("history"));
+  })();
 
   // ----- Graphique (TradingView Lightweight Charts) : bougies + niveaux Entry / SL / TP -----
   var chart = null, series = null, lines = [], curSig = null, curTf = "H1";
