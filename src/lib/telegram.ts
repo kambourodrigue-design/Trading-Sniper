@@ -50,6 +50,35 @@ const AI_NAME: Record<string, string> = { openai: "GPT-6", deepseek: "DeepSeek",
 const directionEmoji = (direction: string) => direction === "BUY" ? "🟢📈" : direction === "SELL" ? "🔴📉" : "⚪";
 const sourceLabel = (source?: string) => source === "ai" ? "Analyse IA indépendante" : source === "manual" ? "Signal manuel" : "Moteur autonome + validation IA";
 
+/** Réduit le raisonnement brut en points lisibles sans inventer d'argument. */
+function reasoningHighlights(reasoning?: string | null): Array<{ label: string; text: string }> {
+  if (!reasoning) return [];
+  const items = reasoning.split("\n")
+    .filter(line => line.trim() && !/^DXY OBSERVATION/i.test(line.trim()))
+    .flatMap(line => line.split(/\s+·\s+/))
+    .map(x => x.trim())
+    .filter(x => x && !/^publication par moteur/i.test(x) && !/^avis IA indisponible/i.test(x));
+  const out: Array<{ label: string; text: string }> = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const lower = item.toLowerCase();
+    const label = /fondamental|macro|actualité|news/.test(lower) ? "FONDAMENTAL" :
+      /intermarché|corrélation|dxy/.test(lower) ? "INTERMARCHÉ" :
+      /second avis|validation|ia :/.test(lower) ? "AVIS IA" :
+      /biais|h4|d1|htf/.test(lower) ? "TENDANCE HTF" :
+      /sweep|liquidité|ssl|bsl/.test(lower) ? "LIQUIDITÉ" :
+      /mss|choch|bos|structure/.test(lower) ? "STRUCTURE" :
+      /displacement|fvg|order block|ob /.test(lower) ? "CONFIRMATION" :
+      /range|support|résistance|borne/.test(lower) ? "ZONE DE PRIX" : "SIGNAL TECHNIQUE";
+    const key = `${label}:${item.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ label, text: item.slice(0, 155) });
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+
 export async function signalMessage(env: Env, s: SigInfo): Promise<string> {
   const rates = await getFxUsdRates(env);
   const head = `${directionEmoji(s.direction)} <b>${esc(s.direction)}</b>${s.confidence != null ? ` · confiance <b>${s.confidence}%</b>` : ""}${s.rr_ratio ? ` · R/R <b>${esc(s.rr_ratio)}</b>` : ""}`;
@@ -60,7 +89,7 @@ export async function signalMessage(env: Env, s: SigInfo): Promise<string> {
   ];
   if (s.entry != null) {
     const levels = [["SL", s.stop_loss], ["TP1", s.tp1], ["TP2", s.tp2], ["TP3", s.tp3]] as const;
-    lines.push("", `📐 <b>Estimation des résultats — ${REFERENCE_LOT.toFixed(2)} lot</b>`);
+    lines.push("", `📐 <b>Estimation des résultats — ${referenceLot(s.symbol).toFixed(2)} lot</b>`);
     for (const [label, level] of levels) if (level != null) {
       const result = formatMove(s.symbol, s.direction, s.entry, level, rates);
       lines.push(`${label === "SL" ? "🔻" : "🔹"} ${label} : ${result}`);
@@ -73,35 +102,29 @@ export async function signalMessage(env: Env, s: SigInfo): Promise<string> {
     const verdict = d.verdict === "confirmation" ? "🟢 CONFIRME" : d.verdict === "contradiction" ? "🟠 CONTREDIT" : d.verdict === "indisponible" ? "⚪ INDISPONIBLE" : "⚪ NEUTRE";
     lines.push("", "💵 <b>DXY INTERMARKET — MODE OBSERVATION</b>", `Score expérimental : <b>${score}/10</b> · ${verdict}`, `Tendance : H1 ${esc(d.h1)} · H4 ${esc(d.h4)} · D1 ${esc(d.d1)}`, `Corrélation glissante actif/DXY : <b>${corr}</b> (${d.samples} observations)`, `Divergence : <b>${esc(d.divergence)}</b>`, `<i>${esc(d.detail)}</i>`, "ℹ️ Score DXY indépendant : aucun effet sur le score officiel, les filtres ou les SL/TP d'Origin.");
   }
-  if (s.strategy) lines.push("", `🧠 <b>Stratégie utilisée</b> : ${esc(s.strategy)}`);
-  if (s.reasoning) {
-    const setupText = s.reasoning.split("\n").filter(x => !x.startsWith("DXY OBSERVATION")).join("\n");
-    if (setupText) lines.push(`📋 <b>Lecture du setup</b> : <i>${esc(setupText.slice(0, 650))}</i>`);
-  }
-  if (s.votes?.length) lines.push("", "🤖 <b>Validation des IA</b>", ...s.votes.map((v) => `• ${esc(AI_NAME[v.provider] ?? v.provider)} (${v.confidence}%)${v.reasoning ? ` : ${esc(v.reasoning.slice(0, 170))}` : ""}`));
+  if (s.strategy) lines.push("", `🧠 <b>STRATÉGIE</b> · ${esc(s.strategy)}`);
+  const highlights = reasoningHighlights(s.reasoning);
+  if (highlights.length) lines.push("", "🔎 <b>POURQUOI CE SETUP ?</b>", ...highlights.map(x => `• <b>${x.label}</b> — ${esc(x.text)}`));
+  if (s.votes?.length) lines.push("", "🤖 <b>AVIS IA</b>", ...s.votes.slice(0, 2).map((v) => `• <b>${esc(AI_NAME[v.provider] ?? v.provider)} · ${v.confidence}%</b>${v.reasoning ? ` — ${esc(v.reasoning.slice(0, 115))}` : ""}`));
   lines.push("", `⚙️ Origine : ${sourceLabel(s.source)}`, "📌 Suivi automatique des TP, du stop et de la clôture.", "", DISCLAIMER);
   return lines.join("\n");
 }
 
-// Convention d'estimation pour 0,01 lot : Forex standard (≈ 0,10 USD/pip),
-// XAUUSD : contrat 100 oz/lot. BTC/USD : spécifications Exness fournies par l'utilisateur
-// (contrat 1 BTC/lot, tick 0,001, valeur du tick 0,001 USD/lot).
-// ETH/USD : spécifications Exness fournies (contrat 1 ETH/lot, tick 0,00001,
- // valeur du tick 0,00001 USD/lot). Le volume minimal Exness indiqué est 0,10 lot.
+// Spécifications Exness documentées pour les symboles suivis (compte USD).
+// Forex : 100 000 unités/lot ; XAUUSD : 100 oz/lot ; BTCUSD et ETHUSD : 1 coin/lot.
+// Pip sizes Exness : Forex 0.0001 (JPY 0.01), XAUUSD 0.01, BTCUSD/ETHUSD 0.1.
+// Volumes de référence : 0.01 lot, sauf ETHUSD (minimum Exness : 0.10 lot).
 export const REFERENCE_LOT = 0.01;
-const BTC_TICK_SIZE = 0.001;
-const BTC_TICK_VALUE_PER_LOT = 0.001;
-const ETH_TICK_SIZE = 0.00001;
-const ETH_TICK_VALUE_PER_LOT = 0.00001;
+const referenceLot = (symbol: string): number => symbol === "ETH/USD" ? 0.1 : REFERENCE_LOT;
+const CONTRACT_SIZE = 1; // BTC ou ETH par lot pour BTCUSD / ETHUSD
 const FOREX = new Set([
   "EUR/USD", "GBP/USD", "USD/JPY", "USD/CAD", "USD/CHF", "AUD/USD",
   "NZD/USD", "EUR/GBP", "EUR/JPY", "EUR/CAD", "GBP/JPY", "GBP/CAD",
 ]);
 export const pipUnit = (symbol: string): number | null => {
   if (FOREX.has(symbol)) return symbol.endsWith("JPY") ? 0.01 : 0.0001;
-  if (symbol === "BTC/USD") return 1; // convention lisible : 1 pip BTC = 1 USD de variation du cours
-  if (symbol === "ETH/USD") return 1; // 1 pip = 1 USD de variation du cours ETH
-  if (symbol === "XAU/USD") return 0.01; // 1 cent = 1 pip or
+  if (symbol === "BTC/USD" || symbol === "ETH/USD") return 0.1;
+  if (symbol === "XAU/USD") return 0.01;
   return null;
 };
 const signed = (v: number, digits = 1) => `${v > 0 ? "+" : ""}${v.toFixed(digits)}`;
@@ -128,9 +151,8 @@ export function estimatedUsd(symbol: string, move: number, rates: FxUsdRates = {
     }
     return usdPerPip == null ? null : pips * usdPerPip;
   }
-  if (symbol === "XAU/USD") return move; // contrat 100 oz/lot : 0,01 lot = 1 once
-  if (symbol === "BTC/USD") return (move / BTC_TICK_SIZE) * BTC_TICK_VALUE_PER_LOT * REFERENCE_LOT;
-  if (symbol === "ETH/USD") return (move / ETH_TICK_SIZE) * ETH_TICK_VALUE_PER_LOT * REFERENCE_LOT;
+  if (symbol === "XAU/USD") return move * 100 * REFERENCE_LOT; // 100 oz/lot, volume de référence 0,01 lot
+  if (symbol === "BTC/USD" || symbol === "ETH/USD") return move * CONTRACT_SIZE * referenceLot(symbol);
   return null;
 }
 const formatMove = (symbol: string, direction: string, entry: number, exit: number, rates: FxUsdRates = {}) => {
@@ -138,7 +160,8 @@ const formatMove = (symbol: string, direction: string, entry: number, exit: numb
   const pip = pipUnit(symbol);
   const usd = estimatedUsd(symbol, move, rates, entry);
   const pips = pip == null ? null : move / pip;
-  return `${pips == null ? `variation ${signed(move, 2)} $` : `${signed(pips)} pips`} · ${usd == null ? "P/L $ non estimé" : `${signed(usd, 2)} $ estimés (0,01 lot)`}`;
+  const lot = referenceLot(symbol);
+  return `${pips == null ? `variation ${signed(move, 2)} $` : `${signed(pips)} pips`} · ${usd == null ? "P/L $ non estimé" : `${signed(usd, 2)} $ estimés (${lot.toFixed(2)} lot)`}`;
 };
 
 // Message envoyé à chaque changement d'étape ; les montants sont des estimations selon la convention 0,01 lot.
@@ -198,7 +221,7 @@ export async function sendDailySummary(env: Env, now = Date.now()): Promise<void
   ).bind(start, end).all<DailyTrade>()).results;
 
   const counts: Record<string, number> = {};
-  let fxPips = 0, fxCount = 0, goldMove = 0, goldCount = 0, cryptoMove = 0, cryptoPips = 0, cryptoCount = 0, estimatedTotalUsd = 0, estimatedUsdCount = 0;
+  let fxPips = 0, fxCount = 0, goldMove = 0, goldPips = 0, goldCount = 0, cryptoMove = 0, cryptoPips = 0, cryptoCount = 0, estimatedTotalUsd = 0, estimatedUsdCount = 0;
   let grossWinUsd = 0, grossLossUsd = 0, bestPips: number | null = null, worstPips: number | null = null;
   let measuredWins = 0, measuredLosses = 0, neutral = 0;
   const closedDetails: string[] = [];
@@ -227,8 +250,8 @@ export async function sendDailySummary(env: Env, now = Date.now()): Promise<void
         if (usd != null) { if (usd > 0) grossWinUsd += usd; else if (usd < 0) grossLossUsd += Math.abs(usd); }
         bestPips = bestPips == null ? p : Math.max(bestPips, p); worstPips = worstPips == null ? p : Math.min(worstPips, p);
       }
-      else if (t.symbol === "XAU/USD") { goldMove += move; goldCount++; stats.priceMove += move; stats.priceCount++; }
-      else if (t.symbol === "BTC/USD" || t.symbol === "ETH/USD") { cryptoMove += move; cryptoCount++; cryptoPips += move; stats.pips += move; stats.measured++; stats.priceMove += move; stats.priceCount++; }
+      else if (t.symbol === "XAU/USD" && pip) { goldMove += move; goldPips += move / pip; goldCount++; stats.pips += move / pip; stats.measured++; }
+      else if ((t.symbol === "BTC/USD" || t.symbol === "ETH/USD") && pip) { cryptoMove += move; cryptoCount++; const p = move / pip; cryptoPips += p; stats.pips += p; stats.measured++; }
     }
     perSymbol.set(t.symbol, stats);
     const icon = t.outcome === "sl" ? "🔴" : t.outcome === "tp3" ? "🏆" : t.outcome === "tp2" ? "🟢" : "🟡";
@@ -252,12 +275,12 @@ export async function sendDailySummary(env: Env, now = Date.now()): Promise<void
     `📈 Taux de réussite* : <b>${winRate == null ? "—" : `${winRate}%`}</b>`,
     `⏳ Positions encore ouvertes : <b>${open?.n ?? 0}</b>`,
     "", "<b>📏 PERFORMANCE MESURÉE</b>",
-    `💵 P/L estimé total (0,01 lot) : <b>${estimatedUsdCount ? `${signed(estimatedTotalUsd, 2)} $` : "—"}</b>`,
+    `💵 P/L estimé total (volumes de référence) : <b>${estimatedUsdCount ? `${signed(estimatedTotalUsd, 2)} $` : "—"}</b>`,
     `💱 Forex : <b>${fxCount ? `${signed(fxPips)} pips` : "aucun trade clôturé avec sortie mesurable"}</b>`,
     `📐 Moyenne Forex/trade : <b>${fxCount ? `${signed(fxPips / fxCount)} pips` : "—"}</b>`,
     `⚖️ Profit factor Forex (USD estimés) : <b>${grossLossUsd > 0 ? (grossWinUsd / grossLossUsd).toFixed(2) : grossWinUsd > 0 ? "∞" : "—"}</b>`,
     `🥇 Meilleur / pire trade Forex : <b>${bestPips == null ? "—" : `${signed(bestPips)} / ${signed(worstPips ?? 0)} pips`}</b>`,
-    `🥇 Or : <b>${goldCount ? `${signed(goldMove, 2)} $ de mouvement cumulé (${goldCount} trade(s))` : "—"}</b>`,
+    `🥇 Or : <b>${goldCount ? `${signed(goldPips)} pips · ${signed(goldMove, 2)} $ de variation (${goldCount} trade(s))` : "—"}</b>`,
     `₿ Crypto : <b>${cryptoCount ? `${signed(cryptoPips)} pips · ${signed(cryptoMove, 2)} $ de variation (${cryptoCount} trade(s))` : "—"}</b>`,
   ];
   if (closedDetails.length) {
@@ -275,7 +298,7 @@ export async function sendDailySummary(env: Env, now = Date.now()): Promise<void
   }
   const strategies = [...new Set(rows.map((r) => r.strategy).filter((x): x is string => !!x))];
   lines.push("", "<b>🧠 STRATÉGIES UTILISÉES</b>", strategies.length ? strategies.slice(0, 6).map((x) => `• ${esc(x.slice(0, 120))}`).join("\n") : "Aucune position clôturée aujourd'hui.");
-  lines.push("", "<i>*P/L estimé sur 0,01 lot. Les pips Forex sont convertis en USD avec les cours de conversion récents (cache 5 min) ; si un cours manque, le P/L USD correspondant est affiché non estimé. XAU/USD : contrat 100 oz/lot, soit 1 once à 0,01 lot. BTC/USD utilise les caractéristiques Exness fournies : contrat 1 BTC/lot, tick 0,001 et valeur du tick 0,001 USD/lot. Ainsi, 1 $ de variation du cours = 1 pip (convention d'affichage) = 0,01 $ de P/L à 0,01 lot ; 45 pips = 0,45 $. ETH/USD n'est pas valorisé faute de spécification Exness. Les pips Forex suivent la taille standard de 100 000 unités par lot. Frais, spread et slippage non déduits. Taux calculé sur TP2/TP3 contre SL.</i>", DISCLAIMER);
+  lines.push("", "<i>*P/L estimé sur les volumes de référence : 0,01 lot (Forex, XAUUSD, BTCUSD) et 0,10 lot (ETHUSD, minimum Exness). Compte de référence USD. Forex : 100 000 unités/lot ; pip 0,0001 ou 0,01 pour JPY ; conversion des devises de cotation non USD avec les taux récents (cache 5 min). XAUUSD : contrat 100 oz/lot, pip 0,01. BTCUSD et ETHUSD : contrat 1 coin/lot, pip 0,10. Montants estimés hors commissions, spread, swaps et slippage ; ils ne remplacent pas le P/L affiché par Exness. Les niveaux de prix et la logique SL/TP d'Origin ne sont pas modifiés.</i>", DISCLAIMER);
   const result = await tgSend(env, lines.join("\n"));
   if (result.ok) await env.CACHE.put(key, "sent", { expirationTtl: 3 * 86400 });
   else console.error("telegram daily summary", result.errors.join(" | "));
