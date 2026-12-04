@@ -103,6 +103,28 @@ export async function signalMessage(env: Env, s: SigInfo): Promise<string> {
     lines.push("", "💵 <b>DXY INTERMARKET — MODE OBSERVATION</b>", `Score expérimental : <b>${score}/10</b> · ${verdict}`, `Tendance : H1 ${esc(d.h1)} · H4 ${esc(d.h4)} · D1 ${esc(d.d1)}`, `Corrélation glissante actif/DXY : <b>${corr}</b> (${d.samples} observations)`, `Divergence : <b>${esc(d.divergence)}</b>`, `<i>${esc(d.detail)}</i>`, "ℹ️ Score DXY indépendant : aucun effet sur le score officiel, les filtres ou les SL/TP d'Origin.");
   }
   if (s.strategy) lines.push("", `🧠 <b>STRATÉGIE</b> · ${esc(s.strategy)}`);
+  // Bloc d'observation indépendant : il décrit uniquement les confirmations déjà présentes dans le raisonnement.
+  const confirmationChecks: Array<[string, RegExp]> = [
+    ["Liquidité BSL/SSL", /\b(sweep|liquidit[eé]|bsl|ssl|equal highs|equal lows)\b/i],
+    ["Structure BOS/CHoCH/MSS", /\b(bos|choch|mss|structure|break of structure)\b/i],
+    ["Displacement", /\b(displacement|impulsion|impulsive|expansion)\b/i],
+    ["Fair Value Gap", /\b(fvg|fair value gap|imbalance)\b/i],
+    ["Order Block", /\b(order block|ob retest|breaker block|mitigation)\b/i],
+    ["Volatilité ATR/ADX", /\b(atr|adx|volatilité|volatilite)\b/i],
+    ["Session Killzone", /\b(kill ?zone|london|new ?york|session)\b/i],
+    ["SMT", /\bsmt\b|divergence inter.?march[eé]/i],
+  ];
+  const confirmationText = String(s.reasoning || "");
+  if (confirmationText.trim()) {
+    const confirmed = confirmationChecks.filter(([, pattern]) => pattern.test(confirmationText)).map(([name]) => name);
+    const grade = confirmed.length >= 6 ? "A+" : confirmed.length >= 4 ? "A" : confirmed.length >= 2 ? "B" : "C";
+    const gradeLabel = grade === "A+" ? "Confluences nombreuses" : grade === "A" ? "Confluences solides" : grade === "B" ? "Confluences partielles" : "Peu de confirmations documentées";
+    lines.push("", "🧩 <b>CONFIRMATIONS DU SETUP — OBSERVATION INDÉPENDANTE</b>",
+      `Classement descriptif : <b>${grade}</b> · ${gradeLabel}`,
+      `Éléments repérés dans le raisonnement : <b>${confirmed.length}/${confirmationChecks.length}</b>`,
+      ...confirmationChecks.map(([name, pattern]) => `${pattern.test(confirmationText) ? "🟢" : "⚪"} ${esc(name)} : ${pattern.test(confirmationText) ? "mentionnée" : "non documentée"}`),
+      "ℹ️ Classement informatif uniquement : il ne modifie jamais le signal, le score officiel, les filtres ou les niveaux Entry/SL/TP.");
+  }
   const highlights = reasoningHighlights(s.reasoning);
   if (highlights.length) lines.push("", "🔎 <b>POURQUOI CE SETUP ?</b>", ...highlights.map(x => `• <b>${x.label}</b> — ${esc(x.text)}`));
   if (s.votes?.length) lines.push("", "🤖 <b>AVIS IA</b>", ...s.votes.slice(0, 2).map((v) => `• <b>${esc(AI_NAME[v.provider] ?? v.provider)} · ${v.confidence}%</b>${v.reasoning ? ` — ${esc(v.reasoning.slice(0, 115))}` : ""}`));
