@@ -162,3 +162,11 @@ tbody tr:hover td { background: rgba(124, 58, 237, .06); }
   html.lx-js [data-lx-reveal].lx-in { animation-duration: .32s; }
   @keyframes lx-rise { from { opacity: 0; transform: translate3d(0, 8px, 0); } to { opacity: 1; transform: none; } }
 }
+
+/* Mobile : transition de page légère (le flou/déplacement du contenu saccade sur GPU mobile) */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  ::view-transition-old(root) { animation: lx-vt-out-m .12s ease both !important; }
+  ::view-transition-new(root) { animation: lx-vt-in-m .2s ease both !important; }
+  @keyframes lx-vt-out-m { to { opacity: 0; } }
+  @keyframes lx-vt-in-m { from { opacity: 0; } }
+}

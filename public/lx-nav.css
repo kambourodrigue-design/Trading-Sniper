@@ -21,10 +21,12 @@
   left: 50%;
   bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
-  width: min(560px, calc(100% - 24px));
+  width: min(560px, calc(100vw - 16px));
+  max-width: 100%;
   box-sizing: border-box;
   display: grid;
   grid-template-columns: repeat(var(--lx-count), minmax(0, 1fr));
+  overflow: visible;
   align-items: stretch;
   padding: var(--lx-pad);
   border-radius: 36px;
@@ -62,7 +64,7 @@
   left: var(--lx-pad);
   width: calc((100% - var(--lx-pad) * 2) / var(--lx-count));
   transform: translateX(calc(var(--i) * 100%));
-  transition: transform .5s cubic-bezier(.3, 1.25, .45, 1);
+  transition: transform .38s cubic-bezier(.25, .85, .3, 1);
   border-radius: 26px;
   background:
     radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 55%),
@@ -104,7 +106,9 @@
   text-decoration: none;
   font: 600 clamp(10px, 2.9vw, 12px)/1.1 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   letter-spacing: -.01em;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
   -webkit-tap-highlight-color: transparent;
   transition: color .25s ease, transform .2s ease;
 }
@@ -153,10 +157,10 @@
 }
 
 /* Très petits écrans */
-@media (max-width: 360px) {
-  .lx-nav { --lx-pad: 6px; border-radius: 30px; }
+@media (max-width: 380px) {
+  .lx-nav { --lx-pad: 5px; border-radius: 30px; }
   .lx-pill { border-radius: 22px; }
-  .lx-item { min-height: 60px; gap: 5px; border-radius: 22px; }
+  .lx-item { min-height: 58px; gap: 4px; padding: 6px 1px 10px; border-radius: 22px; font-size: 9.5px; }
   .lx-item svg { width: 23px; height: 23px; }
 }
 
@@ -226,28 +230,19 @@ html { scroll-behavior: smooth; }
   ::view-transition-new(root) { animation: none !important; }
 }
 
+/* ---- Fluidité (04-12-2026) ---- */
+/* La capsule reste en place pendant le changement de page : pas de fondu croisé ancien/nouveau (source du dédoublement). */
+::view-transition-old(lx-nav) { display: none; }
+::view-transition-new(lx-nav) { animation: none; }
+::view-transition-group(lx-nav) { animation: none; }
 
-/* Correctif navigation persistante : largeur et grille suivent le nombre réel d'onglets. */
-.lx-nav {
-  --lx-count: 5;
-  grid-template-columns: repeat(var(--lx-count), minmax(0, 1fr));
-  max-width: calc(100vw - 16px);
-  overflow: visible;
+/* Mobile : le flou est coupé pour la performance, donc la capsule devient quasi opaque
+   (sinon le texte de la page passe derrière les libellés). */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  .lx-nav { --lx-glass: rgba(255, 255, 255, .96); transform: translate3d(-50%, 0, 0); will-change: transform; contain: layout paint; }
+  :root[data-theme="dark"] .lx-nav { --lx-glass: rgba(24, 18, 42, .97); }
+  .lx-item, .lx-item svg { transition-duration: .18s !important; }
 }
-.lx-pill {
-  width: calc((100% - var(--lx-pad) * 2) / var(--lx-count));
-  transform: translate3d(calc(var(--i) * 100%), 0, 0);
-  will-change: transform;
-}
-.lx-item { min-width: 0; overflow: hidden; }
-.lx-item span {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-@media (max-width: 390px) {
-  .lx-nav { width: calc(100% - 12px); --lx-pad: 5px; }
-  .lx-item { font-size: 10px; gap: 4px; padding-left: 1px; padding-right: 1px; }
-  .lx-item svg { width: 22px; height: 22px; }
+@media (max-width: 768px) and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .lx-nav { --lx-glass: rgba(24, 18, 42, .97); }
 }
