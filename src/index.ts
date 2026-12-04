@@ -120,12 +120,14 @@ export default {
     // --- Historique des signaux réellement publiés par le moteur ---
     if (pathname === "/api/history" && req.method === "GET") {
       const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") ?? 50) || 50));
-      const rows = await env.DB.prepare(
-        `SELECT id, symbol, direction, entry, stop_loss, tp1, tp2, tp3, confidence, strategy,
+      // view=closed récupère les trades terminés indépendamment du volume de signaux encore ouverts.
+      const closedOnly = url.searchParams.get("view") === "closed";
+      const historySql = `SELECT id, symbol, direction, entry, stop_loss, tp1, tp2, tp3, confidence, strategy,
                 rr_ratio, source, timeframe, score, reasoning, ai_votes, tp_reached, outcome, created_at, closed_at
          FROM signals WHERE user_id IS NULL AND status = 'published'
-         ORDER BY created_at DESC LIMIT ?`
-      ).bind(limit).all<SignalRow>();
+         ${closedOnly ? "AND outcome IN ('sl','tp1','tp2','tp3','expired','closed')" : ""}
+         ORDER BY ${closedOnly ? "COALESCE(closed_at, created_at)" : "created_at"} DESC LIMIT ?`;
+      const rows = await env.DB.prepare(historySql).bind(limit).all<SignalRow>();
       const user = await getUser(env.DB, bearerToken(req));
       const plan = user ? (isAdminEmail(env, user.email) ? "elite" : (await getActivePlan(env.DB, user.id))?.plan ?? null) : null;
       return json({ signals: applyAccess(rows.results, plan), count: rows.results.length, updated_at: Math.floor(Date.now() / 1000) });
