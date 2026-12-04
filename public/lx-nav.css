@@ -193,3 +193,35 @@ body { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)) !important
 /* Changement de page fluide (Chrome / Android) : la capsule reste en place pendant que le contenu s'efface */
 @view-transition { navigation: auto; }
 .lx-nav { view-transition-name: lx-nav; }
+
+
+/* Fluidité cohérente entre les pages Lucide */
+html { scroll-behavior: smooth; }
+.lx-nav { -webkit-tap-highlight-color: transparent; }
+.lx-item { touch-action: manipulation; }
+.lx-item:focus-visible {
+  outline: 2px solid var(--lx-led);
+  outline-offset: -3px;
+}
+@view-transition { navigation: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .lx-nav { view-transition-name: lx-nav; }
+  ::view-transition-old(root) {
+    animation: lx-page-out .12s ease both;
+  }
+  ::view-transition-new(root) {
+    animation: lx-page-in .18s ease both;
+  }
+  @keyframes lx-page-out {
+    to { opacity: .72; }
+  }
+  @keyframes lx-page-in {
+    from { opacity: .82; }
+    to { opacity: 1; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  ::view-transition-old(root),
+  ::view-transition-new(root) { animation: none !important; }
+}
