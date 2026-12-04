@@ -50,7 +50,23 @@
   .signal .box span { display:block; font-size:.65rem; opacity:.85; }
   .signal .box b { font-family:'Space Grotesk',sans-serif; font-size:.88rem; }
   .signal .why { margin-top:10px; font-size:.78rem; opacity:.9; }
+  .signal .reasoning { margin-top:14px; padding:12px; border:1px solid rgba(255,255,255,.24); border-radius:12px; background:rgba(20,12,48,.16); }
+  .signal .reasoning-title { font-size:.72rem; font-weight:800; letter-spacing:.09em; opacity:.9; margin-bottom:8px; }
+  .signal .reason-item { display:flex; gap:8px; align-items:flex-start; margin-top:7px; font-size:.78rem; line-height:1.45; }
+  .signal .reason-tag { flex:0 0 auto; min-width:94px; font-size:.62rem; font-weight:800; letter-spacing:.04em; padding:3px 6px; border-radius:5px; background:rgba(255,255,255,.18); }
+  .signal details { margin-top:9px; font-size:.74rem; opacity:.9; }
+  .signal summary { cursor:pointer; font-weight:700; }
+  .signal .reason-full { margin-top:7px; line-height:1.55; white-space:pre-line; overflow-wrap:anywhere; }
   .empty { color:var(--ink-soft); font-size:.88rem; text-align:center; padding:20px 0; }
+  .history-table-wrap { overflow-x:auto; margin-top:14px; }
+  .history-table { width:100%; border-collapse:collapse; min-width:620px; font-size:.78rem; }
+  .history-table th,.history-table td { padding:11px 9px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap; }
+  .history-table th { color:var(--ink-soft); font-size:.68rem; text-transform:uppercase; letter-spacing:.05em; }
+  .history-result { display:inline-flex; padding:4px 8px; border-radius:99px; background:var(--lav); color:var(--violet); font-size:.68rem; font-weight:800; }
+  .history-result.loss { background:var(--red-bg); color:var(--red); }
+  .history-result.win { background:var(--green-bg); color:var(--green); }
+  .history-meta { color:var(--ink-soft); font-size:.76rem; margin-top:6px; }
+  @media(max-width:560px){ .history-table { min-width:570px; } }
   .hidden { display:none !important; }
   .spin { display:inline-block; width:14px; height:14px; border:2px solid rgba(124,58,237,.25); border-top-color:var(--violet); border-radius:50%; animation:sp .7s linear infinite; }
   @keyframes sp { to { transform:rotate(360deg); } }
@@ -304,6 +320,12 @@ main.wrap{min-width:0}
       <div class="row"><h2 style="margin:0">Signaux en direct</h2><button class="btn btn-ghost" id="refresh-signals" style="padding:7px 12px; font-size:.78rem">Actualiser</button></div>
       <div id="signals-list" style="margin-top:14px"></div>
     </section>
+
+    <section class="card" id="trade-history-card">
+      <div class="row"><div><h2 style="margin:0">Historique des trades</h2><p class="history-meta">Trades clôturés et résultats enregistrés par le suivi Lucide</p></div><button class="btn btn-ghost" id="refresh-history" type="button" style="padding:7px 12px;font-size:.78rem">Actualiser</button></div>
+      <div id="trade-history-content" class="empty"><span class="spin"></span> Chargement de l'historique…</div>
+      <div class="row" style="margin-top:12px;justify-content:flex-end"><a href="/history.html" style="font-size:.78rem;font-weight:700;color:var(--violet)">Voir tout l'historique ↗</a></div>
+    </section>
   </div>
 
 </main>
@@ -359,11 +381,30 @@ main.wrap{min-width:0}
         [["Entry", s.entry], ["SL", s.stop_loss], ["TP1", s.tp1], ["TP2", s.tp2]].map((x) => '<div class="box"><span>' + x[0] + "</span><b>" + (x[1] == null ? "—" : x[1]) + "</b></div>").join("") + "</div>" +
         (s.tp3 != null ? '<div class="why">TP3 : ' + s.tp3 + "</div>" : "");
     const NAMES = { openai: "GPT-6", deepseek: "DeepSeek", gemini: "Gemini", claude: "Claude" };
-    const votes = Array.isArray(s.ai_votes) ? '<div class="why"><b>Avis des IA</b></div>' + s.ai_votes.map((v) => '<div class="why">• <b>' + esc(NAMES[v.provider] || v.provider) + "</b> (" + esc(v.confidence) + " %)" + (v.reasoning ? " : " + esc(v.reasoning) : "") + "</div>").join("") : "";
+    const classifyReason = (value) => {
+      const x = value.toLowerCase();
+      if (/fondamental|macro|actualité|news/.test(x)) return "FONDAMENTAL";
+      if (/intermarché|corrélation|dxy/.test(x)) return "INTERMARCHÉ";
+      if (/biais|h4|d1|htf/.test(x)) return "TENDANCE HTF";
+      if (/sweep|liquidité|ssl|bsl/.test(x)) return "LIQUIDITÉ";
+      if (/mss|choch|bos|structure/.test(x)) return "STRUCTURE";
+      if (/displacement|fvg|order block|ob /.test(x)) return "CONFIRMATION";
+      if (/range|support|résistance|borne/.test(x)) return "ZONE DE PRIX";
+      if (/second avis|validation|ia :/.test(x)) return "AVIS IA";
+      return "SIGNAL TECHNIQUE";
+    };
+    const rawReasoning = String(s.reasoning || "");
+    const reasonItems = rawReasoning.split(/\n/).filter(x => x.trim() && !/^DXY OBSERVATION/i.test(x.trim()))
+      .flatMap(x => x.split(/\s+·\s+/)).map(x => x.trim())
+      .filter(x => x && !/^publication par moteur/i.test(x) && !/^avis IA indisponible/i.test(x));
+    const uniqueReasons = [...new Set(reasonItems)].slice(0, 5);
+    const reasoning = uniqueReasons.length ? '<section class="reasoning"><div class="reasoning-title">🔎 POURQUOI CE SETUP ?</div>' +
+      uniqueReasons.map(x => '<div class="reason-item"><span class="reason-tag">' + classifyReason(x) + '</span><span>' + esc(x.length > 180 ? x.slice(0,177) + '…' : x) + '</span></div>').join("") +
+      (rawReasoning ? '<details><summary>Voir le raisonnement complet</summary><div class="reason-full">' + esc(rawReasoning) + '</div></details>' : '') + '</section>' : '';
+    const votes = Array.isArray(s.ai_votes) && s.ai_votes.length ? '<div class="why"><b>🤖 Avis des IA</b></div>' + s.ai_votes.slice(0,2).map((v) => '<div class="why">• <b>' + esc(NAMES[v.provider] || v.provider) + " · " + esc(v.confidence) + " %</b>" + (v.reasoning ? " — " + esc(v.reasoning.slice(0, 150)) : "") + "</div>").join("") : "";
     return '<div class="signal"><div class="top"><span>' + esc(s.symbol) + " · " + esc(when) + (s.source === "ai" ? " · Analyse IA" : "") + "</span><span>Confiance " + esc(s.confidence) + "%</span></div>" +
       '<div class="pair">' + esc(s.direction) + (s.rr_ratio ? " · R/R " + esc(s.rr_ratio) : "") + ' <span style="font-size:.7rem;font-weight:600;background:rgba(255,255,255,.2);padding:3px 9px;border-radius:99px;margin-left:6px">' + esc(OUT[s.outcome] || "En cours") + "</span></div>" +
-      levels + (s.strategy ? '<div class="why">Stratégie : ' + esc(s.strategy) + "</div>" : "") +
-      (s.reasoning ? '<div class="why">' + esc(s.reasoning).replace(/\n/g, "<br>") + "</div>" : "") + votes + (!s.locked && s.entry != null ? '<button class="btn btn-ghost chart-btn" data-chart="' + esc(s.id) + '">Voir le graphique</button>' : "") + "</div>";
+      levels + (s.strategy ? '<div class="why"><b>Stratégie :</b> ' + esc(s.strategy) + "</div>" : "") + reasoning + votes + (!s.locked && s.entry != null ? '<button class="btn btn-ghost chart-btn" data-chart="' + esc(s.id) + '">Voir le graphique</button>' : "") + "</div>";
   }
 
   function renderAccountState() {
@@ -374,6 +415,7 @@ main.wrap{min-width:0}
       $("#logout-btn").classList.remove("hidden");
       $("#logout-btn").onclick = () => { localStorage.removeItem("lucide_token"); localStorage.removeItem("lucide_email"); token = null; renderAccountState(); };
       loadSignals();
+      loadHistory();
       loadMe();
     } else {
       $("#auth-section").classList.remove("hidden");
@@ -458,6 +500,40 @@ main.wrap{min-width:0}
     }
   }
   $("#refresh-signals").addEventListener("click", function () { loadSignals(); });
+
+  // Historique des trades terminés : endpoint dédié, indépendant du flux des signaux ouverts.
+  const HISTORY_OUT = { sl: "STOP LOSS", tp1: "TP1 ATTEINT", tp2: "TP2 ATTEINT", tp3: "TP3 ATTEINT", expired: "EXPIRÉ", closed: "CLÔTURÉ" };
+  async function loadHistory() {
+    const target = $("#trade-history-content");
+    if (!target) return;
+    target.innerHTML = '<div class="empty"><span class="spin"></span> Chargement de l’historique…</div>';
+    try {
+      const res = await fetch(`${API_BASE}/api/history?view=closed&limit=30`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: "no-store" });
+      const data = await readApiResponse(res);
+      const trades = Array.isArray(data.signals) ? data.signals : [];
+      if (!trades.length) {
+        target.innerHTML = '<div class="empty">Aucun trade clôturé enregistré pour le moment. Les trades apparaîtront ici dès qu’un TP, un SL ou une expiration sera confirmé.</div>';
+        return;
+      }
+      const fmtDate = (v) => v ? new Date(v * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "—";
+      const fmtPrice = (v) => v == null ? "—" : Number(v).toLocaleString("fr-FR", { maximumFractionDigits: 6 });
+      const rows = trades.map((t) => {
+        const status = HISTORY_OUT[t.outcome] || String(t.outcome || "TERMINÉ").toUpperCase();
+        const cls = t.outcome === "sl" ? "loss" : ["tp1","tp2","tp3"].includes(t.outcome) ? "win" : "";
+        const result = `<span class="history-result ${cls}">${esc(status)}</span>`;
+        const levels = t.locked ? "🔒" : fmtPrice(t.entry);
+        const stop = t.locked ? "🔒" : fmtPrice(t.stop_loss);
+        const reachedTarget = t.tp_reached >= 3 ? t.tp3 : t.tp_reached === 2 ? t.tp2 : t.tp_reached === 1 ? t.tp1 : null;
+        const targetPrice = t.locked ? "🔒" : (reachedTarget == null ? "—" : fmtPrice(reachedTarget));
+        return `<tr><td>${esc(fmtDate(t.closed_at || t.created_at))}</td><td><b>${esc(t.symbol)}</b></td><td>${esc(t.direction)}</td><td>${result}</td><td>${esc(levels)}</td><td>${esc(stop)}</td><td>${esc(targetPrice)}</td></tr>`;
+      }).join("");
+      target.innerHTML = `<div class="history-table-wrap"><table class="history-table"><thead><tr><th>Clôture</th><th>Marché</th><th>Sens</th><th>Résultat</th><th>Entrée</th><th>SL initial</th><th>Dernier TP</th></tr></thead><tbody>${rows}</tbody></table></div><p class="history-meta">${trades.length} trade(s) terminé(s) · données issues de la base Lucide</p>`;
+    } catch (error) {
+      target.innerHTML = `<div class="empty">Historique temporairement indisponible : ${esc(error.message)} <button class="btn btn-ghost" id="retry-history" type="button" style="margin-left:8px">Réessayer</button></div>`;
+      const retry = $("#retry-history"); if (retry) retry.addEventListener("click", loadHistory);
+    }
+  }
+  $("#refresh-history")?.addEventListener("click", loadHistory);
 
   // ----- Graphique (TradingView Lightweight Charts) : bougies + niveaux Entry / SL / TP -----
   var chart = null, series = null, lines = [], curSig = null, curTf = "H1";
