@@ -28,11 +28,31 @@ function parseChart(body: any): Candle[] {
   return rows.sort((a, b) => a.t - b.t);
 }
 
-async function yahooDxy(interval: "1h" | "1d", range: string): Promise<Candle[]> {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/DX=F?interval=${interval}&range=${range}`;
+async function yahooDxySymbol(symbol: string, interval: "1h" | "1d", range: string): Promise<Candle[]> {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${interval}&range=${range}`;
   const res = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0 (compatible; LucideSniper/1.0)" }, signal: AbortSignal.timeout(12_000) });
-  if (!res.ok) throw new Error(`Yahoo DX=F HTTP ${res.status}`);
-  return parseChart(await res.json());
+  if (!res.ok) throw new Error(`Yahoo ${symbol} HTTP ${res.status}`);
+  const rows = parseChart(await res.json());
+  if (rows.length < 20) throw new Error(`Yahoo ${symbol} : historique ${interval} insuffisant (${rows.length} bougies)`);
+  return rows;
+}
+
+async function fetchDxyHistory(): Promise<{ h1: Candle[]; d1: Candle[]; source: string }> {
+  // Yahoo expose l'indice cash sous DX-Y.NYB ; DX=F reste un repli futures.
+  const symbols = ["DX-Y.NYB", "DX=F"];
+  const errors: string[] = [];
+  for (const symbol of symbols) {
+    try {
+      const [h1, d1] = await Promise.all([
+        yahooDxySymbol(symbol, "1h", "30d"),
+        yahooDxySymbol(symbol, "1d", "6mo"),
+      ]);
+      return { h1, d1, source: symbol };
+    } catch (e) {
+      errors.push((e as Error).message.slice(0, 100));
+    }
+  }
+  throw new Error(`Sources Yahoo DXY indisponibles : ${errors.join(" ; ")}`);
 }
 
 function aggregate4h(rows: Candle[], now: number): Candle[] {
@@ -79,14 +99,21 @@ const unavailable = (detail: string): DxyObservation => ({ available: false, sco
 
 export async function observeDxy(env: Env, assetD1: Candle[], signalDirection: "BUY" | "SELL", now: number): Promise<DxyObservation> {
   try {
-    const key = "dxy:observer:dx-f:v1";
+    const key = "dxy:observer:yahoo:v2";
     let data: { h1: Candle[]; d1: Candle[]; error?: string } | null = null;
     const cached = await cacheGet(env, key);
     if (cached) { try { data = JSON.parse(cached) as { h1: Candle[]; d1: Candle[] }; } catch { data = null; } }
     if (data?.error) return unavailable(data.error);
     if (!data) {
-      const [h1raw, d1raw] = await Promise.all([yahooDxy("1h", "30d"), yahooDxy("1d", "6mo")]);
-      data = { h1: h1raw.filter(x => x.t + H <= now), d1: d1raw.filter(x => x.t + D <= now) };
+      const history = await fetchDxyHistory();
+      const h1 = history.h1.filter(x => x.t + H <= now);
+      const d1 = history.d1.filter(x => x.t + D <= now);
+      if (h1.length < 20 || d1.length < 21) throw new Error(`${history.source} : bougies clôturées insuffisantes (H1=${h1.length}, D1=${d1.length})`);
+      const latestH1 = h1[h1.length - 1].t + H;
+      const latestD1 = d1[d1.length - 1].t + D;
+      if (now - latestH1 > 96 * H) throw new Error(`${history.source} : dernières données H1 trop anciennes`);
+      if (now - latestD1 > 6 * D) throw new Error(`${history.source} : dernières données D1 trop anciennes`);
+      data = { h1, d1 };
       await cacheSet(env, key, JSON.stringify(data), 1800);
     }
     const h1 = trend(data.h1, 20, H, now), h4 = trend(aggregate4h(data.h1, now), 20, 4 * H, now), d1 = trend(data.d1, 20, D, now);
@@ -112,7 +139,7 @@ export async function observeDxy(env: Env, assetD1: Candle[], signalDirection: "
   } catch (e) {
     const message = `Flux DXY indisponible : ${(e as Error).message.slice(0, 120)}. Aucun effet sur Origin.`;
     console.error("DXY observation indisponible", (e as Error).message);
-    await cacheSet(env, "dxy:observer:dx-f:v1", JSON.stringify({ h1: [], d1: [], error: message }), 600).catch(() => undefined);
+    await cacheSet(env, "dxy:observer:yahoo:v2", JSON.stringify({ h1: [], d1: [], error: message }), 300).catch(() => undefined);
     return unavailable(message);
   }
 }
