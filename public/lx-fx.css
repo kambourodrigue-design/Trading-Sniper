@@ -127,3 +127,38 @@ tbody tr:hover td { background: rgba(124, 58, 237, .06); }
   .lx-aurora, .lx-cursor, .lx-progress { display: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+
+/* ---------- Optimisation fluidité / appareils mobiles ----------
+   Préserve la direction visuelle Lucide, mais évite les effets coûteux
+   sur les GPU mobiles et les pages riches en tableaux/graphiques. */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  /* Les grandes couches animées sont remplacées par un fond statique léger. */
+  .lx-aurora i, .lx-aurora::after { animation: none !important; }
+  .lx-aurora i { opacity: .22 !important; }
+  .lx-cursor, .lx-progress { display: none !important; }
+
+  /* Le contenu ne doit jamais rester masqué en attendant l'IntersectionObserver. */
+  html.lx-js [data-lx-reveal],
+  html.lx-js [data-lx-reveal].lx-in {
+    opacity: 1 !important; transform: none !important; filter: none !important;
+    animation: none !important; visibility: visible !important;
+  }
+
+  /* Réduit les recalculs visuels et les effets de composition coûteux. */
+  .lx-nav, .lx-auth, .lx-header, .glass, .glass-panel,
+  .card, .panel, .modal, .dropdown, .menu {
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  }
+  .card, .plan, .btn, .lx-btn, .lx-item, .tab, .filter, .tfb,
+  tbody tr, .lx-nav, .lx-auth { transition-duration: .12s !important; }
+  .card:hover, .plan:hover { transform: none !important; box-shadow: var(--lx-card-shadow, none) !important; }
+  .pulse, .gradient-text, .lx-pill, .lx-pill::after { animation: none !important; }
+}
+
+/* Même sur ordinateur, éviter le flou animé des grandes zones de contenu. */
+@media (prefers-reduced-motion: no-preference) {
+  html.lx-js [data-lx-reveal]:not(.lx-in) { filter: none; }
+  html.lx-js [data-lx-reveal].lx-in { animation-duration: .32s; }
+  @keyframes lx-rise { from { opacity: 0; transform: translate3d(0, 8px, 0); } to { opacity: 1; transform: none; } }
+}
