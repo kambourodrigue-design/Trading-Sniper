@@ -1,12 +1,15 @@
 import type { Analysis } from "./analyze";
 import type { Evaluation } from "./types";
+import { detectSetupConfirmations } from "./confirmations";
 
 /** V1 : collecte passive. Aucun paramètre du moteur n'est modifié ici. */
 export async function captureSetup(
   env: Env, signalId: string, source: string, strategy: string,
   score: number, confidence: number | null, ev: Evaluation, an: Analysis, createdAt: number,
 ): Promise<void> {
+  const confirmations = detectSetupConfirmations(an, ev.dir);
   const setup = {
+    confirmations,
     tags: ev.tags, reasons: ev.reasons, gates: ev.gates,
     h1: { trend: an.h1.trend, rsi: an.h1.rsi, atr: an.h1.atr },
     h4: { trend: an.h4.trend, rsi: an.h4.rsi, atr: an.h4.atr },

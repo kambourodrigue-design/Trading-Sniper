@@ -16,7 +16,7 @@ export interface Analysis {
   structure: Structure; zones: Zone[]; htfZones: Zone[]; sweeps: Sweep[]; wyckoff: WyckoffInfo; patterns: PatternInfo[];
   pd: { hi: number; lo: number; eq: number; pos: number }; eq: { highs: number[]; lows: number[] };
   crt: CRTSetup | null; killzone: KillzoneInfo;
-  pivotsH4: Pivot[]; rejection: Dir | null; lastCandles: Candle[];
+  pivotsH4: Pivot[]; rejection: Dir | null; lastCandles: Candle[]; confirmationCandles: Candle[];
 }
 export interface EvalCtx { newsBlock: string | null; marketOpen: boolean; hasOpen: boolean; p: Profile; inter?: number } // inter : biais intermarchés (−1 … +1, > 0 = favorable à une hausse de l'actif)
 
@@ -70,7 +70,7 @@ export function buildAnalysis(symbol: string, h1: Candle[], h4: Candle[], d1: Ca
     wyckoff: detectWyckoff(h1, a1),
     patterns: detectPatterns(h1, a1, piv1),
     pd: premiumDiscount(h1, 60), eq: equalLevels(piv1, A), crt: detectCRT(h1), killzone: getKillzone(now),
-    pivotsH4: piv4, rejection: rejectionCandle(h1), lastCandles: h1.slice(-12),
+    pivotsH4: piv4, rejection: rejectionCandle(h1), lastCandles: h1.slice(-12), confirmationCandles: h1.slice(-40),
   };
 }
 
