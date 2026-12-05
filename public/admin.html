@@ -257,9 +257,12 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))!important}
       <div class="tab" data-t="sg">Signaux</div>
       <div class="tab" data-t="bt">Backtest</div>
       <div class="tab" data-t="learn">Apprentissage</div>
+      <div class="tab" data-t="assets">Actifs</div>
     </div>
 
     <section id="ov"><div class="stats" id="stats"></div><div class="card" style="margin-top:16px"><h2>Dernières analyses du moteur</h2><div id="alist"></div></div></section>
+
+    <section id="assets" class="hidden"><div class="card"><h2>Activation / désactivation des actifs</h2><p style="color:var(--soft);font-size:.85rem">Désactiver un actif bloque uniquement les nouvelles analyses et les nouveaux signaux. Le suivi des trades déjà ouverts continue. USTECH est désactivé par défaut pour les tests.</p><div id="asset-controls"><p class="empty">Chargement des actifs…</p></div></div></section>
 
     <section id="us" class="hidden">
       <div class="card">
@@ -284,7 +287,7 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))!important}
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>Backtest historique du moteur</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost sm" href="/backtest-replay.html" target="_blank" rel="noopener">Ouvrir Replay M1/M5/M15 ↗</a><a class="btn ghost sm" href="/backtest-report.html" target="_blank" rel="noopener">Rapport local ↗</a></div></div>
         <p style="color:var(--soft);font-size:.85rem">Rejoue les règles sur des bougies historiques réellement fournies par les sources. Un actif par lancement. La profondeur affichée dépend des limites du fournisseur et du temps de chauffe des indicateurs. <b>Sans CSV importé, le test live ne couvre que quelques heures</b> (105 bougies servent à chauffer les indicateurs) : pour un vrai test, importe les historiques M15, H1, H4 et D1. Les confirmations M15 seront obligatoires dans ce backtest.</p>
         <div class="cols">
-          <div><label>Marché</label><select id="bt-symbol"><option>XAU/USD</option><option>EUR/USD</option><option>GBP/USD</option><option>USD/JPY</option><option>USD/CAD</option><option>USD/CHF</option><option>AUD/USD</option><option>NZD/USD</option><option>EUR/GBP</option><option>EUR/JPY</option><option>EUR/CAD</option><option>GBP/JPY</option><option>GBP/CAD</option><option>BTC/USD</option><option>ETH/USD</option></select></div>
+          <div><label>Marché</label><select id="bt-symbol"><option>XAU/USD</option><option>EUR/USD</option><option>GBP/USD</option><option>USD/JPY</option><option>USD/CAD</option><option>USD/CHF</option><option>AUD/USD</option><option>NZD/USD</option><option>EUR/GBP</option><option>EUR/JPY</option><option>EUR/CAD</option><option>GBP/JPY</option><option>GBP/CAD</option><option>BTC/USD</option><option>ETH/USD</option><option>USTECH</option></select></div>
           <div><label>Profil</label><select id="bt-profile"><option value="adaptive" selected>Adaptatif</option><option value="strict">Strict</option><option value="balanced">Équilibré</option><option value="active">Actif</option></select></div>
           <div><label>Fenêtre analysée</label><select id="bt-days"><option value="3">3 derniers jours</option><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option><option value="90">90 derniers jours</option><option value="180">180 derniers jours</option><option value="365">1 an</option><option value="730" selected>2 ans</option></select></div>
           <div><label>Coût estimé (ATR)</label><input id="bt-cost" type="number" min="0" max="0.2" step="0.01" value="0.04"></div>
@@ -324,7 +327,7 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))!important}
 
     <section id="sg" class="hidden">
       <div class="card">
-        <h2>Moteur GOLD AI autonome</h2><div class="acts"><select id="run-sym" style="width:auto"><option>XAU/USD</option><option>EUR/USD</option><option>GBP/USD</option><option>USD/JPY</option><option>USD/CAD</option><option>USD/CHF</option><option>AUD/USD</option><option>NZD/USD</option><option>EUR/GBP</option><option>EUR/JPY</option><option>EUR/CAD</option><option>GBP/JPY</option><option>GBP/CAD</option><option>BTC/USD</option><option>ETH/USD</option></select><button class="btn ghost sm" id="run">Analyser maintenant</button><button class="btn ghost sm" id="tg-test">Tester Telegram</button><button class="btn ghost sm" id="data-test">Tester les données</button></div><div id="data-out" style="margin-top:8px"></div><small style="display:block;margin-top:8px;color:var(--soft)">Analyse un actif sans IA payante. Un signal n’est publié que si les données, le calendrier et les conditions techniques sont validés.</small>
+        <h2>Moteur GOLD AI autonome</h2><div class="acts"><select id="run-sym" style="width:auto"><option>XAU/USD</option><option>EUR/USD</option><option>GBP/USD</option><option>USD/JPY</option><option>USD/CAD</option><option>USD/CHF</option><option>AUD/USD</option><option>NZD/USD</option><option>EUR/GBP</option><option>EUR/JPY</option><option>EUR/CAD</option><option>GBP/JPY</option><option>GBP/CAD</option><option>BTC/USD</option><option>ETH/USD</option><option>USTECH</option></select><button class="btn ghost sm" id="run">Analyser maintenant</button><button class="btn ghost sm" id="tg-test">Tester Telegram</button><button class="btn ghost sm" id="data-test">Tester les données</button></div><div id="data-out" style="margin-top:8px"></div><small style="display:block;margin-top:8px;color:var(--soft)">Analyse un actif sans IA payante. Un signal n’est publié que si les données, le calendrier et les conditions techniques sont validés.</small>
       </div>
       <div class="card">
         <h2>Créer un signal manuel</h2>
@@ -443,9 +446,24 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))!important}
 
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
     document.querySelectorAll(".tab").forEach((x) => x.classList.remove("on")); t.classList.add("on");
-    ["ov", "us", "sg", "bt", "learn"].forEach((id) => $("#" + id).classList.toggle("hidden", id !== t.dataset.t));
-    if (t.dataset.t === "ov") loadStats(); if (t.dataset.t === "us") loadUsers(); if (t.dataset.t === "sg") loadSignals(); if (t.dataset.t === "learn") { loadLearning(); loadLearningV2(); }
+    ["ov", "us", "sg", "bt", "learn", "assets"].forEach((id) => $("#" + id).classList.toggle("hidden", id !== t.dataset.t));
+    if (t.dataset.t === "ov") loadStats(); if (t.dataset.t === "us") loadUsers(); if (t.dataset.t === "sg") loadSignals(); if (t.dataset.t === "learn") { loadLearning(); loadLearningV2(); } if (t.dataset.t === "assets") loadAssets();
   }));
+
+  async function loadAssets() {
+    const root = $("#asset-controls");
+    try {
+      const data = await api("/api/admin/assets");
+      root.innerHTML = data.assets.map(a => `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)"><div><b>${esc(a.symbol)}</b><div style="color:var(--soft);font-size:.8rem">${esc(a.label)}${a.testOnly ? " · nouvel actif en test" : ""}</div></div><button class="btn ${a.enabled ? "ghost" : ""} sm" type="button" data-asset-toggle="${esc(a.symbol)}" data-enabled="${a.enabled ? "false" : "true"}">${a.enabled ? "Désactiver" : "Activer"}</button></div>`).join("");
+    } catch (e) { root.textContent = "Erreur : " + e.message; }
+  }
+  $("#asset-controls").addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("[data-asset-toggle]"); if (!btn) return;
+    const symbol = btn.dataset.assetToggle, enabled = btn.dataset.enabled === "true";
+    btn.disabled = true;
+    try { await post("/api/admin/assets", { symbol, enabled }); flash(symbol + (enabled ? " activé" : " désactivé")); await loadAssets(); }
+    catch (e) { flash(e.message); btn.disabled = false; }
+  });
 
   function parseTs(v) {
     const s = String(v).trim();
