@@ -39,6 +39,30 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
   const m = req.method;
   const activeSub = `status = 'active' AND (current_period_end IS NULL OR current_period_end > ${now})`;
 
+  // --- Activation individuelle des actifs (configuration KV, sans migration D1) ---
+  if (pathname === "/api/admin/assets" && m === "GET") {
+    const raw = await env.CACHE.get("admin:assets-enabled:v1");
+    let flags: Record<string, boolean> = {};
+    if (raw) { try { flags = JSON.parse(raw) as Record<string, boolean>; } catch { flags = {}; } }
+    return json({ assets: SYMBOLS.map((s) => ({
+      symbol: s.symbol, label: s.label,
+      enabled: Object.prototype.hasOwnProperty.call(flags, s.symbol) ? flags[s.symbol] !== false : s.symbol !== "USTECH",
+      testOnly: s.symbol === "USTECH",
+    })) });
+  }
+  if (pathname === "/api/admin/assets" && m === "POST") {
+    const body = await req.json<{ symbol?: string; enabled?: boolean }>();
+    const symbol = String(body.symbol ?? "").trim().toUpperCase();
+    if (!SYMBOLS.some((s) => s.symbol === symbol)) return err("Actif inconnu.", 404);
+    if (typeof body.enabled !== "boolean") return err("Le champ enabled doit être booléen.");
+    const raw = await env.CACHE.get("admin:assets-enabled:v1");
+    let flags: Record<string, boolean> = {};
+    if (raw) { try { flags = JSON.parse(raw) as Record<string, boolean>; } catch { flags = {}; } }
+    flags[symbol] = body.enabled;
+    await env.CACHE.put("admin:assets-enabled:v1", JSON.stringify(flags));
+    return json({ ok: true, symbol, enabled: body.enabled });
+  }
+
   // --- Stats ---
   if (pathname === "/api/admin/stats" && m === "GET") {
     const users = await env.DB.prepare("SELECT COUNT(*) n FROM users").first<{ n: number }>();
