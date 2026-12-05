@@ -89,7 +89,9 @@ export async function signalMessage(env: Env, s: SigInfo): Promise<string> {
   ];
   if (s.entry != null) {
     const levels = [["SL", s.stop_loss], ["TP1", s.tp1], ["TP2", s.tp2], ["TP3", s.tp3]] as const;
-    lines.push("", `📐 <b>Estimation des résultats — ${referenceLot(s.symbol).toFixed(2)} lot</b>`);
+    lines.push("", s.symbol === "USTECH"
+      ? "📐 <b>Distances en points — P/L USD non estimé</b>"
+      : `📐 <b>Estimation des résultats — ${referenceLot(s.symbol).toFixed(2)} lot</b>`);
     for (const [label, level] of levels) if (level != null) {
       const result = formatMove(s.symbol, s.direction, s.entry, level, rates);
       lines.push(`${label === "SL" ? "🔻" : "🔹"} ${label} : ${result}`);
@@ -163,6 +165,7 @@ export function estimatedUsd(symbol: string, move: number, rates: FxUsdRates = {
 }
 const formatMove = (symbol: string, direction: string, entry: number, exit: number, rates: FxUsdRates = {}) => {
   const move = priceMove(direction, entry, exit);
+  if (symbol === "USTECH") return `${signed(move, 2)} points · P/L $ non estimé (valeur du point BiQuote non vérifiée)`;
   const pip = pipUnit(symbol);
   const usd = estimatedUsd(symbol, move, rates, entry);
   const pips = pip == null ? null : move / pip;
@@ -297,7 +300,7 @@ export async function sendDailySummary(env: Env, now = Date.now()): Promise<void
     lines.push("", "<b>🔎 DÉTAIL PAR ACTIF</b>");
     for (const [symbol, st] of [...perSymbol.entries()].sort((a, b) => b[1].n - a[1].n)) {
       const unit = pipUnit(symbol);
-      const performance = unit && st.measured ? ` · ${signed(st.pips)} pips` : st.priceCount ? ` · ${signed(st.priceMove, 2)} $ de mouvement` : "";
+      const performance = unit && st.measured ? ` · ${signed(st.pips)} pips` : st.priceCount ? ` · ${signed(st.priceMove, 2)} ${symbol === "USTECH" ? "points" : "$ de mouvement"}` : "";
       const usdPerformance = st.usdCount ? ` · ${signed(st.usd, 2)} $ estimés` : "";
       lines.push(`• ${esc(symbol)} : ${st.n} clôture(s), ${st.wins} gagnant(s), ${st.losses} SL${performance}${usdPerformance}`);
     }
