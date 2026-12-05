@@ -246,10 +246,10 @@ async function runEngineCore(env: Env, opts: { force?: boolean; symbol?: string 
   for (const s of SYMBOLS) {
     if (opts.symbol && s.symbol !== opts.symbol) continue;
     // Contrôle opérationnel uniquement : ne change ni les règles d'Origin ni le Shadow.
-    // Les actifs existants restent inchangés ; USTECH est activé par défaut, désactivable depuis Admin.
+    // Les actifs existants restent activés par défaut ; USTECH reste désactivé pour les tests.
     const enabled = Object.prototype.hasOwnProperty.call(assetFlags, s.symbol)
       ? assetFlags[s.symbol] !== false
-      : true;
+      : s.symbol !== "USTECH";
     if (!enabled) continue;
     if (!opts.force && !isMarketOpen(s, now)) continue;
     if (!opts.force && await cacheGet(env, `dis:${s.symbol}`)) continue; // actif désactivé (formule de données insuffisante)
