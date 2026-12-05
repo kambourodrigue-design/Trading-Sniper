@@ -240,8 +240,17 @@ async function runEngineCore(env: Env, opts: { force?: boolean; symbol?: string 
   const cal = await getCalendar(env);
 
   const due: Array<{ s: SymbolCfg; last: number }> = [];
+  const assetFlagsRaw = await cacheGet(env, "admin:assets-enabled:v1");
+  let assetFlags: Record<string, boolean> = {};
+  if (assetFlagsRaw) { try { assetFlags = JSON.parse(assetFlagsRaw) as Record<string, boolean>; } catch { assetFlags = {}; } }
   for (const s of SYMBOLS) {
     if (opts.symbol && s.symbol !== opts.symbol) continue;
+    // Contrôle opérationnel uniquement : ne change ni les règles d'Origin ni le Shadow.
+    // Les actifs existants restent inchangés ; USTECH est activé par défaut, désactivable depuis Admin.
+    const enabled = Object.prototype.hasOwnProperty.call(assetFlags, s.symbol)
+      ? assetFlags[s.symbol] !== false
+      : true;
+    if (!enabled) continue;
     if (!opts.force && !isMarketOpen(s, now)) continue;
     if (!opts.force && await cacheGet(env, `dis:${s.symbol}`)) continue; // actif désactivé (formule de données insuffisante)
     const st = await env.DB.prepare("SELECT last_hour FROM analysis_state WHERE symbol = ?").bind(s.symbol).first<{ last_hour: number }>();

@@ -6,6 +6,8 @@ export interface SymbolCfg { symbol: string; label: string; currencies: string[]
 // Flux principal BiQuote (sans clé), avec Yahoo Finance en unique repli.
 // Les symboles biquote suivent le catalogue MT5 documenté : EURUSD, XAUUSD, BTCUSD, etc.
 export const SYMBOLS: SymbolCfg[] = [
+  // USTECH utilise exclusivement le flux BiQuote USTEC : aucun proxy NQ=F mélangé au CFD.
+  { symbol: "USTECH", label: "US Tech 100", currencies: ["USD"], session: "us", sources: [{ p: "biquote", market: "indices", id: "USTEC" }] },
   { symbol: "XAU/USD", label: "Or", currencies: ["USD"], session: "fx", sources: [{ p: "biquote", market: "metals", id: "XAUUSD" }, { p: "yahoo", market: "metals-futures-proxy", id: "GC=F" }] },
   { symbol: "EUR/USD", label: "Euro / Dollar", currencies: ["EUR", "USD"], session: "fx", sources: [{ p: "biquote", market: "forex", id: "EURUSD" }, { p: "yahoo", market: "forex", id: "EURUSD=X" }] },
   { symbol: "GBP/USD", label: "Livre / Dollar", currencies: ["GBP", "USD"], session: "fx", sources: [{ p: "biquote", market: "forex", id: "GBPUSD" }, { p: "yahoo", market: "forex", id: "GBPUSD=X" }] },

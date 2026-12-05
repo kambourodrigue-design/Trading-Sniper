@@ -7,6 +7,7 @@ import { detectBreakerBlocks, detectCRT, getKillzone, CRTSetup, KillzoneInfo } f
 import { detectWyckoff } from "./wyckoff";
 import { detectPatterns } from "./patterns";
 import { CFG, Profile } from "./config";
+import { normalizeUstechLevels } from "./ustech-levels";
 
 export interface TfStat { close: number; sma50: number; smaSlow: number; slowPeriod: 100 | 200; trend: "up" | "down" | "mixed"; rsi: number; atr: number }
 export interface Analysis {
@@ -222,5 +223,8 @@ export function evaluate(an: Analysis, dir: Dir, ctx: EvalCtx): Evaluation {
   }
   score = Math.max(0, Math.min(100, Math.round(score)));
   gate(`Score ≥ ${ctx.p.minScore}`, score >= ctx.p.minScore, `score ${score}`);
-  return { dir, gates, score, reasons, tags: [...tags], entry: roundP(P, P), sl: roundP(sl, P), tps, rr: `1:${CFG.tpRR[1]}`, passed: gates.every((g) => g.ok) };
+  const levels = an.symbol === "USTECH"
+    ? normalizeUstechLevels(dir, roundP(P, P), roundP(sl, P), tps)
+    : { entry: roundP(P, P), sl: roundP(sl, P), tps };
+  return { dir, gates, score, reasons, tags: [...tags], entry: levels.entry, sl: levels.sl, tps: levels.tps, rr: `1:${CFG.tpRR[1]}`, passed: gates.every((g) => g.ok) };
 }
