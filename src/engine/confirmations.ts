@@ -1,5 +1,7 @@
 import type { Analysis } from "./analyze";
 import type { Candle, Dir } from "./types";
+import { detectInducementPoi } from "./inducement-poi";
+import { detectQml } from "./qml-detector";
 
 export type ConfirmationState = "confirmed" | "partial" | "absent" | "unavailable";
 export interface ConfirmationItem { key: string; label: string; state: ConfirmationState; detail: string; direction?: Dir | null }
@@ -54,6 +56,13 @@ export function detectSetupConfirmations(an: Analysis, dir: Dir): SetupConfirmat
 
   add("killzone", "Killzone", an.killzone.active ? "confirmed" : "partial", an.killzone.active ? `${an.killzone.name} (${an.killzone.localTime})` : "Hors Killzone London / New York");
 
+  // Détecteurs complémentaires indépendants : observation seulement, aucun effet sur Origin.
+  const inducementPoi = detectInducementPoi(an, dir);
+  add("inducement_poi", "Inducement + POI", inducementPoi.state, inducementPoi.detail, inducementPoi.direction);
+
+  const qml = detectQml(an, dir);
+  add("qml", "QML / Quasimodo", qml.state, qml.detail, qml.direction);
+
   // Le SMT nécessite les bougies synchronisées d'un actif corrélé. Le module n'en télécharge pas : pas de requête marché supplémentaire.
   add("smt", "SMT Divergence", "unavailable", "Non évaluable : les séries synchronisées d'un actif corrélé ne sont pas présentes dans le bundle courant. Le DXY reste affiché dans son bloc indépendant.");
 
@@ -62,7 +71,7 @@ export function detectSetupConfirmations(an: Analysis, dir: Dir): SetupConfirmat
   const partial = evaluable.filter(x => x.state === "partial").length;
   const ratio = evaluable.length ? (confirmed + partial * 0.35) / evaluable.length : 0;
   const grade: SetupConfirmations["grade"] = ratio >= 0.78 && confirmed >= 4 ? "A+" : ratio >= 0.60 && confirmed >= 3 ? "A" : ratio >= 0.38 && confirmed >= 2 ? "B" : "C";
-  return { version: 1, direction: dir, grade, confirmed, partial, totalEvaluable: evaluable.length, items, note: "Classement descriptif indépendant : aucune incidence sur le signal, le score, les filtres ou les niveaux Origin." };
+  return { version: 1, direction: dir, grade, confirmed, partial, totalEvaluable: evaluable.length, items, note: "Classement descriptif indépendant (incluant Inducement + POI et QML) : aucune incidence sur le signal, le score, les filtres ou les niveaux Origin." };
 }
 
 export function confirmationsText(result: SetupConfirmations): string {
