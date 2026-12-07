@@ -6,7 +6,7 @@
 <title>Lucide — Admin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Space+Grotesk:wght@600;700&family=JetBrains+Mono:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Space+Grotesk:wght@600;700&family=JetBrains+Mono:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Space+Grotesk:wght@600;700&family=JetBrains+Mono:wght@500;600&family=Inter:wght@400;500;600;700&display=swap"></noscript>
 <style>
   :root { --bg:#FCFBFF; --surface:#FFF; --ink:#17132B; --soft:#6B6580; --line:#ECE8F7; --lav:#F1ECFB; --violet:#7C3AED; --grad:linear-gradient(135deg,#8B3DFF,#C026D3); --green:#16A34A; --gbg:#DCFCE7; --red:#DC2626; --rbg:#FEE2E2; font-family:'Inter',sans-serif; }
   :root[data-theme="dark"] { --bg:#14101F; --surface:#1C1730; --ink:#F3F0FC; --soft:#A79FC2; --line:#2C2547; --lav:#241D3D; }
@@ -262,7 +262,7 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))!important}
 
     <section id="ov"><div class="stats" id="stats"></div><div class="card" style="margin-top:16px"><h2>Dernières analyses du moteur</h2><div id="alist"></div></div></section>
 
-    <section id="assets" class="hidden"><div class="card"><h2>Activation / désactivation des actifs</h2><p style="color:var(--soft);font-size:.85rem">Désactiver un actif bloque uniquement les nouvelles analyses et les nouveaux signaux. Le suivi des trades déjà ouverts continue. USTECH est désactivé par défaut pour les tests ; tu peux l’activer ici lorsque tu es prêt.</p><div id="asset-controls"><p class="empty">Chargement des actifs…</p></div></div></section>
+    <section id="assets" class="hidden"><div class="card"><h2>Activation / désactivation des actifs</h2><p style="color:var(--soft);font-size:.85rem">Désactiver un actif bloque uniquement les nouvelles analyses et les nouveaux signaux. Le suivi des trades déjà ouverts continue. USTECH utilise le flux BiQuote USTEC. Une analyse manuelle depuis le sélecteur l’active automatiquement ; tu peux aussi gérer son activation ici.</p><div id="asset-controls"><p class="empty">Chargement des actifs…</p></div></div></section>
 
     <section id="us" class="hidden">
       <div class="card">
@@ -696,7 +696,7 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))!important}
     const btn = $("#run"); btn.disabled = true; btn.textContent = "Analyse en cours…";
     try {
       const r = await post("/api/admin/run-signals", { symbol: $("#run-sym").value });
-      const x = r.results[0]; flash(x ? x.symbol + " : " + x.status + " (score " + x.score + ")" + (x.note && (x.status === "error" || x.status === "skipped") ? " — " + x.note : "") : "Aucun actif analysé");
+      const x = r.results[0]; flash(x ? x.symbol + " : " + x.status + " (score " + x.score + ")" : "Aucun actif analysé");
       loadSignals(); loadAnalysis();
     } catch (e) { flash(e.message); } finally { btn.disabled = false; btn.textContent = "Analyser maintenant"; }
   });
