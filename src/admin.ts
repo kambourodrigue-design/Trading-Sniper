@@ -352,8 +352,18 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
   // --- Lancer le moteur IA à la demande ---
   if (pathname === "/api/admin/run-signals" && m === "POST") {
     const b = await req.json<{ symbol?: string }>().catch(() => ({} as { symbol?: string }));
+    const requestedSymbol = String(b.symbol ?? "").trim().toUpperCase();
+    // Une demande manuelle explicite pour USTECH active le marché de test dans la configuration KV.
+    // Le flux BiQuote associé est USTEC (src/engine/config.ts). Les filtres d'Origin restent inchangés.
+    if (requestedSymbol === "USTECH") {
+      const raw = await env.CACHE.get("admin:assets-enabled:v1");
+      let flags: Record<string, boolean> = {};
+      if (raw) { try { flags = JSON.parse(raw) as Record<string, boolean>; } catch { flags = {}; } }
+      flags.USTECH = true;
+      await env.CACHE.put("admin:assets-enabled:v1", JSON.stringify(flags));
+    }
     // Exécution synchrone (un actif à la fois) : l'analyse + les IA peuvent prendre 1 à 2 minutes.
-    const results = await runAutoSignals(env, { force: true, symbol: b.symbol });
+    const results = await runAutoSignals(env, { force: true, symbol: requestedSymbol || undefined });
     return json({ results });
   }
 
