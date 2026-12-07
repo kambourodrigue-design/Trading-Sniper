@@ -1,248 +1,148 @@
-/* Lucide — menu horizontal du bas (v2 « verre néon »)
-   Structure : <nav class="lx-nav"> + 5 × <a class="lx-item"> + <i class="lx-pill">
-   La pastille active (.lx-pill) glisse d'un onglet à l'autre grâce à --i (0 à 4). */
-
+/* Lucide Quantum Dock — navigation inférieure horizontale, tactile et responsive */
 .lx-nav {
   --lx-ink: #6B6585;
-  --lx-ink-hover: #3B2A73;
-  --lx-glass: rgba(255, 255, 255, .72);
-  --lx-edge: rgba(255, 255, 255, .9);
-  --lx-shadow: 0 22px 48px -20px rgba(109, 40, 217, .55), 0 6px 18px -8px rgba(60, 30, 120, .22);
+  --lx-ink-hover: #24143F;
+  --lx-glass: rgba(250, 248, 255, .96);
+  --lx-edge: rgba(255, 255, 255, .88);
   --lx-a: #7C3AED;
   --lx-b: #C026D3;
   --lx-c: #E879F9;
   --lx-led: #22D3EE;
-  --lx-pad: 8px;
-  --lx-count: 5;
-  --i: 0;
-
   position: fixed;
-  z-index: 100;
+  z-index: 1000;
   left: 50%;
   bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
-  width: min(560px, calc(100vw - 16px));
-  max-width: 100%;
+  width: min(720px, calc(100vw - 20px));
+  max-width: calc(100vw - 20px);
   box-sizing: border-box;
-  display: grid;
-  grid-template-columns: repeat(var(--lx-count), minmax(0, 1fr));
-  overflow: visible;
-  align-items: stretch;
-  padding: var(--lx-pad);
-  border-radius: 36px;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 46%),
-    var(--lx-glass);
-  -webkit-backdrop-filter: blur(24px) saturate(1.7);
-  backdrop-filter: blur(24px) saturate(1.7);
-  box-shadow: var(--lx-shadow), inset 0 1px 0 var(--lx-edge);
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: center;
+  gap: 5px;
+  padding: 7px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  border: 1px solid rgba(167, 139, 250, .28);
+  border-radius: 30px;
+  background: linear-gradient(145deg, rgba(255,255,255,.14), transparent 45%), var(--lx-glass);
+  -webkit-backdrop-filter: blur(22px) saturate(1.65);
+  backdrop-filter: blur(22px) saturate(1.65);
+  box-shadow: 0 18px 48px rgba(42, 16, 85, .22), 0 0 28px rgba(124, 58, 237, .13), inset 0 1px 0 var(--lx-edge);
   isolation: isolate;
+  contain: layout paint;
+  -webkit-tap-highlight-color: transparent;
 }
-
-/* Liseré dégradé violet → cyan → magenta, tracé uniquement sur le contour */
+.lx-nav::-webkit-scrollbar { display: none; }
 .lx-nav::before {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
   padding: 1px;
-  background: linear-gradient(115deg, rgba(124, 58, 237, .55), rgba(34, 211, 238, .45) 48%, rgba(217, 70, 239, .55));
+  background: linear-gradient(110deg, rgba(124,58,237,.7), rgba(34,211,238,.5), rgba(217,70,239,.65));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
   pointer-events: none;
-  opacity: .75;
-  z-index: 3;
+  opacity: .7;
+  z-index: 2;
 }
-
-/* Pastille active : une seule, qui se déplace */
-.lx-pill {
-  position: absolute;
-  z-index: 0;
-  top: var(--lx-pad);
-  bottom: var(--lx-pad);
-  left: var(--lx-pad);
-  width: calc((100% - var(--lx-pad) * 2) / var(--lx-count));
-  transform: translateX(calc(var(--i) * 100%));
-  transition: transform .38s cubic-bezier(.25, .85, .3, 1);
-  border-radius: 26px;
-  background:
-    radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 55%),
-    linear-gradient(150deg, var(--lx-a) 0%, var(--lx-b) 62%, var(--lx-c) 100%);
-  box-shadow:
-    0 16px 26px -12px rgba(192, 38, 211, .85),
-    0 0 0 1px rgba(255, 255, 255, .18) inset,
-    0 1px 0 rgba(255, 255, 255, .45) inset;
-  pointer-events: none;
-}
-/* Témoin lumineux sous l'onglet actif */
-.lx-pill::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: 6px;
-  width: 16px;
-  height: 3px;
-  margin-left: -8px;
-  border-radius: 3px;
-  background: var(--lx-led);
-  box-shadow: 0 0 10px 1px var(--lx-led), 0 0 22px 2px rgba(34, 211, 238, .55);
-}
-
+/* L'ancien curseur mobile était dimensionné sur une grille fixe de cinq colonnes.
+   L'état actif est désormais porté par chaque lien : aucun calcul d'index/largeur. */
+.lx-pill { display: none !important; }
 .lx-item {
   position: relative;
   z-index: 1;
-  min-width: 0;
+  flex: 0 0 82px;
+  width: 82px;
+  min-width: 82px;
   min-height: 66px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 8px 2px 12px;
-  border-radius: 26px;
+  gap: 5px;
+  padding: 7px 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 22px;
   color: var(--lx-ink);
   text-decoration: none;
-  font: 600 clamp(10px, 2.9vw, 12px)/1.1 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 650 11px/1.15 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   letter-spacing: -.01em;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   text-align: center;
   -webkit-tap-highlight-color: transparent;
-  transition: color .25s ease, transform .2s ease;
+  touch-action: pan-x;
+  transition: color .2s ease, background .2s ease, border-color .2s ease, transform .2s ease, box-shadow .2s ease;
 }
 .lx-item svg {
-  width: 25px;
-  height: 25px;
+  width: 23px;
+  height: 23px;
   flex: none;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: transform .35s cubic-bezier(.3, 1.4, .5, 1), filter .25s ease;
+  transition: transform .22s ease, filter .22s ease;
 }
-.lx-item:hover { color: var(--lx-ink-hover); }
-.lx-item:active { transform: scale(.94); }
-.lx-item:focus-visible { outline: 2px solid var(--lx-led); outline-offset: -2px; }
-
-.lx-item[aria-current="page"] { color: #fff; font-weight: 700; }
-.lx-item[aria-current="page"] svg {
-  transform: translateY(-1px) scale(1.06);
-  filter: drop-shadow(0 2px 6px rgba(80, 10, 120, .45));
+.lx-item:hover { color: var(--lx-ink-hover); background: rgba(124,58,237,.07); }
+.lx-item:active { transform: scale(.95); }
+.lx-item:focus-visible { outline: 2px solid var(--lx-led); outline-offset: -3px; }
+.lx-item[aria-current="page"] {
+  color: #fff;
+  font-weight: 750;
+  border-color: rgba(255,255,255,.18);
+  background: radial-gradient(120% 90% at 50% 0%, rgba(255,255,255,.32), transparent 55%), linear-gradient(145deg, var(--lx-a), var(--lx-b) 65%, var(--lx-c));
+  box-shadow: 0 10px 22px -12px rgba(192,38,211,.9), 0 0 18px rgba(124,58,237,.18), inset 0 1px 0 rgba(255,255,255,.28);
 }
-
-/* Mode nuit : variables (réglage manuel, puis réglage du système si aucun choix) */
+.lx-item[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 13px;
+  height: 2px;
+  transform: translateX(-50%);
+  border-radius: 4px;
+  background: var(--lx-led);
+  box-shadow: 0 0 9px var(--lx-led);
+}
+.lx-item[aria-current="page"] svg { transform: translateY(-1px); filter: drop-shadow(0 2px 5px rgba(35,0,70,.35)); }
 :root[data-theme="dark"] .lx-nav {
-  --lx-ink: #B7ADD6;
-  --lx-ink-hover: #FFFFFF;
-  --lx-glass: rgba(24, 18, 42, .72);
-  --lx-edge: rgba(255, 255, 255, .14);
-  --lx-shadow: 0 24px 50px -18px rgba(0, 0, 0, .75), 0 0 34px -10px rgba(124, 58, 237, .5);
+  --lx-ink: #B9AED8;
+  --lx-ink-hover: #fff;
+  --lx-glass: rgba(18, 13, 32, .97);
+  --lx-edge: rgba(255,255,255,.11);
+  border-color: rgba(167,139,250,.34);
+  box-shadow: 0 20px 50px rgba(0,0,0,.58), 0 0 30px rgba(124,58,237,.2), inset 0 1px 0 var(--lx-edge);
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .lx-nav {
-    --lx-ink: #B7ADD6;
-    --lx-ink-hover: #FFFFFF;
-    --lx-glass: rgba(24, 18, 42, .72);
-    --lx-edge: rgba(255, 255, 255, .14);
-    --lx-shadow: 0 24px 50px -18px rgba(0, 0, 0, .75), 0 0 34px -10px rgba(124, 58, 237, .5);
-  }
-}
-:root[data-theme="dark"] .lx-nav {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, 0) 46%),
-    var(--lx-glass);
-}
-
-/* Très petits écrans */
-@media (max-width: 380px) {
-  .lx-nav { --lx-pad: 5px; border-radius: 30px; }
-  .lx-pill { border-radius: 22px; }
-  .lx-item { min-height: 58px; gap: 4px; padding: 6px 1px 10px; border-radius: 22px; font-size: 9.5px; }
-  .lx-item svg { width: 23px; height: 23px; }
-}
-
-/* Réserve d'espace sous le contenu pour que la capsule ne cache jamais la fin de page */
-body { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)) !important; }
-
-/* Ordinateur : même capsule que sur mobile, centrée, un peu plus grande et plus aérée */
+:root[data-theme="dark"] .lx-item:hover { background: rgba(167,139,250,.12); }
 @media (min-width: 900px) {
-  body { padding-bottom: 140px !important; }
-  .lx-nav {
-    --lx-pad: 10px;
-    bottom: 24px;
-    width: min(700px, calc(100% - 48px));
-    border-radius: 42px;
-  }
-  .lx-pill { border-radius: 32px; }
-  .lx-item {
-    min-height: 76px;
-    gap: 8px;
-    padding: 10px 4px 14px;
-    border-radius: 32px;
-    font-size: 13.5px;
-  }
-  .lx-item svg { width: 28px; height: 28px; }
-  .lx-pill::after { bottom: 8px; width: 20px; margin-left: -10px; }
-  .lx-item:not([aria-current="page"]):hover { background: rgba(124, 58, 237, .08); }
-  :root[data-theme="dark"] .lx-item:not([aria-current="page"]):hover { background: rgba(183, 156, 255, .10); }
+  .lx-nav { width: min(760px, calc(100vw - 48px)); bottom: 22px; gap: 7px; padding: 8px; }
+  .lx-item { flex-basis: 104px; width: 104px; min-width: 104px; min-height: 72px; font-size: 12px; gap: 7px; }
+  .lx-item svg { width: 25px; height: 25px; }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .lx-pill, .lx-item, .lx-item svg { transition: none; }
+@media (max-width: 380px) {
+  .lx-nav { width: calc(100vw - 14px); bottom: calc(8px + env(safe-area-inset-bottom, 0px)); padding: 6px; gap: 3px; border-radius: 25px; }
+  .lx-item { flex-basis: 74px; width: 74px; min-width: 74px; min-height: 60px; border-radius: 18px; font-size: 10px; }
+  .lx-item svg { width: 21px; height: 21px; }
 }
-
-/* Changement de page fluide (Chrome / Android) : la capsule reste en place pendant que le contenu s'efface */
-@view-transition { navigation: auto; }
-.lx-nav { view-transition-name: lx-nav; }
-
-
-/* Fluidité cohérente entre les pages Lucide */
+/* Réserve le bas de page pour que le dock ne recouvre jamais le dernier contenu. */
+body { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)) !important; }
+@media (min-width: 900px) { body { padding-bottom: 132px !important; } }
 html { scroll-behavior: smooth; }
-.lx-nav { -webkit-tap-highlight-color: transparent; }
-.lx-item { touch-action: manipulation; }
-.lx-item:focus-visible {
-  outline: 2px solid var(--lx-led);
-  outline-offset: -3px;
-}
-@view-transition { navigation: auto; }
-@media (prefers-reduced-motion: no-preference) {
-  .lx-nav { view-transition-name: lx-nav; }
-  ::view-transition-old(root) {
-    animation: lx-page-out .12s ease both;
-  }
-  ::view-transition-new(root) {
-    animation: lx-page-in .18s ease both;
-  }
-  @keyframes lx-page-out {
-    to { opacity: .72; }
-  }
-  @keyframes lx-page-in {
-    from { opacity: .82; }
-    to { opacity: 1; }
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  ::view-transition-old(root),
-  ::view-transition-new(root) { animation: none !important; }
+  .lx-item, .lx-item svg { transition: none !important; }
 }
-
-/* ---- Fluidité (04-12-2026) ---- */
-/* La capsule reste en place pendant le changement de page : pas de fondu croisé ancien/nouveau (source du dédoublement). */
+@view-transition { navigation: auto; }
 ::view-transition-old(lx-nav) { display: none; }
-::view-transition-new(lx-nav) { animation: none; }
-::view-transition-group(lx-nav) { animation: none; }
-
-/* Mobile : le flou est coupé pour la performance, donc la capsule devient quasi opaque
-   (sinon le texte de la page passe derrière les libellés). */
-@media (max-width: 768px), (hover: none) and (pointer: coarse) {
-  .lx-nav { --lx-glass: rgba(255, 255, 255, .96); transform: translate3d(-50%, 0, 0); will-change: transform; contain: layout paint; }
-  :root[data-theme="dark"] .lx-nav { --lx-glass: rgba(24, 18, 42, .97); }
-  .lx-item, .lx-item svg { transition-duration: .18s !important; }
-}
-@media (max-width: 768px) and (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .lx-nav { --lx-glass: rgba(24, 18, 42, .97); }
-}
+::view-transition-new(lx-nav), ::view-transition-group(lx-nav) { animation: none; }

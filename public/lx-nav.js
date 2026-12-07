@@ -1,9 +1,10 @@
-/* Lucide — navigation principale robuste (liens réels, nombre d'onglets dynamique). */
+/* Lucide Quantum Dock — liens natifs, onglet actif fiable, défilement horizontal tactile. */
 (function () {
   'use strict';
   function init() {
     var nav = document.querySelector('.lx-nav');
-    if (!nav) return;
+    if (!nav || nav.dataset.lxReady === '1') return;
+    nav.dataset.lxReady = '1';
     var items = Array.prototype.slice.call(nav.querySelectorAll('a.lx-item[href]'));
     if (!items.length) return;
 
@@ -15,42 +16,29 @@
     }
     var currentPath = cleanPath(window.location.pathname);
     var index = items.findIndex(function (item) { return cleanPath(item.getAttribute('href')) === currentPath; });
-    // Les pages secondaires de la rubrique Fonctions conservent l'onglet Fonctions actif.
+    // Les pages secondaires de la rubrique Fonctions conservent cet onglet actif.
     if (index < 0) {
-      var functionsIndex = items.findIndex(function (item) { return cleanPath(item.getAttribute('href')) === '/scanner'; });
-      index = functionsIndex >= 0 ? functionsIndex : 0;
+      index = items.findIndex(function (item) { return cleanPath(item.getAttribute('href')) === '/scanner'; });
+      if (index < 0) index = 0;
     }
-
-    nav.style.setProperty('--lx-count', String(items.length));
-    nav.style.setProperty('--i', String(index));
     items.forEach(function (item, i) {
-      if (i === index) item.setAttribute('aria-current', 'page');
-      else item.removeAttribute('aria-current');
+      if (i === index) {
+        item.setAttribute('aria-current', 'page');
+        item.setAttribute('aria-label', (item.textContent || '').trim() + ', page actuelle');
+      } else {
+        item.removeAttribute('aria-current');
+        item.removeAttribute('aria-label');
+      }
     });
 
-    var previous = null;
-    try {
-      var stored = sessionStorage.getItem('lx_nav_from');
-      sessionStorage.removeItem('lx_nav_from');
-      if (stored !== null && /^\d+$/.test(stored)) {
-        var n = Number(stored);
-        if (n >= 0 && n < items.length) previous = n;
-      }
-    } catch (e) {}
-
-    var reduceMotion = false;
-    try { reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
-    var pill = nav.querySelector('.lx-pill');
-    if (!reduceMotion && pill && previous !== null && previous !== index) {
-      nav.style.setProperty('--i', String(previous));
-      pill.style.transition = 'none';
-      void pill.offsetWidth;
-      window.requestAnimationFrame(function () {
-        pill.style.transition = '';
-        nav.style.setProperty('--i', String(index));
-      });
+    // Replace l'onglet actif dans la zone visible sans empêcher le geste horizontal manuel.
+    var active = items[index];
+    if (active && nav.scrollWidth > nav.clientWidth) {
+      var target = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+      nav.scrollLeft = Math.max(0, Math.min(target, nav.scrollWidth - nav.clientWidth));
     }
 
+    // Conserve l'indication d'origine de navigation pour compatibilité avec les autres pages.
     items.forEach(function (item) {
       item.addEventListener('click', function () {
         var href = item.getAttribute('href');
