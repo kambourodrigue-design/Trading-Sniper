@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lucide — Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Space+Grotesk:wght@600;700&family=JetBrains+Mono:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#FCFBFF; --surface:#FFF; --ink:#17132B; --soft:#6B6580; --line:#ECE8F7; --lav:#F1ECFB; --violet:#7C3AED; --grad:linear-gradient(135deg,#8B3DFF,#C026D3); --green:#16A34A; --gbg:#DCFCE7; --red:#DC2626; --rbg:#FEE2E2; font-family:'Inter',sans-serif; }
+  :root[data-theme="dark"] { --bg:#14101F; --surface:#1C1730; --ink:#F3F0FC; --soft:#A79FC2; --line:#2C2547; --lav:#241D3D; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#14101F; --surface:#1C1730; --ink:#F3F0FC; --soft:#A79FC2; --line:#2C2547; --lav:#241D3D; } }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--ink); padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px); }
+  h2 { font-family:'Space Grotesk',sans-serif; font-size:1.05rem; margin-bottom:12px; }
+  .wrap { max-width:820px; margin:0 auto; padding:0 18px; }
+  .g { background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  nav { border-bottom:1px solid var(--line); position:sticky; top:env(safe-area-inset-top,0px); background:var(--bg); z-index:5; }
+  nav .wrap { display:flex; justify-content:space-between; align-items:center; height:60px; }
+  .brand { font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:1.1rem; display:flex; gap:8px; align-items:center; }
+  .tag { font-size:.7rem; background:var(--lav); color:var(--violet); padding:3px 9px; border-radius:99px; font-family:'Inter',sans-serif; }
+  .btn { padding:10px 16px; border-radius:10px; font-size:.85rem; font-weight:600; cursor:pointer; border:none; background:var(--ink); color:var(--bg); }
+  .btn.ghost { background:var(--surface); color:var(--ink); border:1px solid var(--line); }
+  .btn.sm { padding:6px 10px; font-size:.75rem; }
+  .btn.danger { color:var(--red); }
+  main { padding:24px 0 60px; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:20px; margin-bottom:16px; }
+  label { display:block; font-size:.78rem; font-weight:600; margin:10px 0 5px; }
+  input, select { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:var(--bg); color:var(--ink); font-size:.88rem; }
+  .cols { display:grid; grid-template-columns:repeat(2,1fr); gap:0 10px; }
+  .cols3 { display:grid; grid-template-columns:repeat(3,1fr); gap:0 10px; }
+  .tabs { display:flex; gap:8px; margin-bottom:16px; }
+  .tab { flex:1; text-align:center; padding:9px; border-radius:9px; font-size:.82rem; font-weight:600; cursor:pointer; border:1px solid var(--line); color:var(--soft); }
+  .tab.on { background:var(--lav); color:var(--violet); border-color:var(--violet); }
+  .stats { display:grid; grid-template-columns:repeat(2,1fr); gap:12px; }
+  .stat { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  .stat span { font-size:.78rem; color:var(--soft); display:block; }
+  .stat b { font-family:'Space Grotesk',sans-serif; font-size:1.7rem; }
+  .stat small { display:block; font-size:.72rem; color:var(--soft); margin-top:2px; }
+  .item { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px 0; border-top:1px solid var(--line); flex-wrap:wrap; }
+  .item:first-child { border-top:none; }
+  .item b { font-size:.9rem; word-break:break-all; }
+  .item small { display:block; font-size:.75rem; color:var(--soft); }
+  .item.dim { opacity:.5; }
+  .acts { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .badge { font-size:.72rem; font-weight:700; background:var(--lav); color:var(--violet); padding:4px 10px; border-radius:99px; }
+  .badge.off { background:var(--line); color:var(--soft); }
+  .empty { color:var(--soft); font-size:.85rem; text-align:center; padding:16px 0; }
+  .msg { font-size:.83rem; margin-top:10px; padding:9px 11px; border-radius:9px; background:var(--rbg); color:var(--red); }
+  #flash { position:fixed; left:50%; bottom:calc(20px + env(safe-area-inset-bottom,0px)); transform:translateX(-50%); background:var(--ink); color:var(--bg); padding:10px 16px; border-radius:10px; font-size:.83rem; opacity:0; transition:opacity .2s; pointer-events:none; z-index:20; max-width:90%; }
+  #flash.show { opacity:1; }
+  .hidden { display:none !important; }
+  .signal-manager-head p { color:var(--soft); font-size:.8rem; margin:-5px 0 14px; line-height:1.5; }
+  .signal-filters { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:5px; margin:0 0 14px; border:1px solid var(--line); border-radius:16px; background:var(--bg); }
+  .signal-filter { min-width:0; display:flex; align-items:center; justify-content:center; gap:7px; padding:11px 8px; border:1px solid transparent; border-radius:12px; background:transparent; color:var(--soft); font:600 .78rem Inter,sans-serif; cursor:pointer; }
+  .signal-filter b { display:inline-flex; min-width:21px; height:21px; align-items:center; justify-content:center; padding:0 6px; border-radius:99px; background:var(--line); color:var(--soft); font-size:.68rem; }
+  .signal-filter.active { color:#fff; background:linear-gradient(110deg,#7C3AED,#C026D3); box-shadow:0 8px 20px -10px rgba(168,85,247,.8); }
+  .signal-filter.active b { background:rgba(255,255,255,.2); color:#fff; }
+  .filter-dot { width:7px; height:7px; flex:none; border-radius:50%; background:#22C55E; box-shadow:0 0 0 3px rgba(34,197,94,.13); }
+  .filter-dot.archive { background:#A78BFA; box-shadow:0 0 0 3px rgba(167,139,250,.14); }
+  .signal-list .item { padding:15px 0; }
+  .signal-list .item b { font-size:.92rem; }
+  .signal-list .item small { line-height:1.55; overflow-wrap:anywhere; }
+  .signal-list .acts .btn { border-radius:999px; }
+  @media(max-width:480px){.signal-filter{font-size:.72rem;gap:5px;padding:10px 5px}.signal-list .acts{width:100%}.signal-list .acts .btn{flex:1}}
+
+
+  /* ===== v2 : même thème que la page d'accueil ===== */
+  :root { --hero-a:#B9A6FB; --hero-b:#C98BFA; --hero-c:#E879F9; --hero-d:#FCFBFF; --navbg:rgba(255,255,255,.62); --navborder:rgba(255,255,255,.78); --glass:rgba(255,255,255,.55); --pillc:#6D28D9; --lede:#6A5C8E; --grid:rgba(255,255,255,.18); --cyan:#22D3EE; }
+  :root[data-theme="dark"] { --hero-a:#241552; --hero-b:#4C1D95; --hero-c:#86198F; --hero-d:#14101F; --navbg:rgba(28,23,48,.62); --navborder:rgba(255,255,255,.12); --glass:rgba(255,255,255,.08); --pillc:#C4B5FD; --lede:#B9AEDC; --grid:rgba(255,255,255,.07); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --hero-a:#241552; --hero-b:#4C1D95; --hero-c:#86198F; --hero-d:#14101F; --navbg:rgba(28,23,48,.62); --navborder:rgba(255,255,255,.12); --glass:rgba(255,255,255,.08); --pillc:#C4B5FD; --lede:#B9AEDC; --grid:rgba(255,255,255,.07); } }
+  h1,h2,.brand { font-family:'Plus Jakarta Sans','Space Grotesk',sans-serif; letter-spacing:-.03em; }
+  .g { background:linear-gradient(90deg,#7C3AED,#D946EF 55%,#7C3AED); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  nav { top:calc(10px + env(safe-area-inset-top,0px)); margin:10px auto 0; width:calc(100% - 28px); max-width:820px; border:1px solid var(--navborder); border-radius:24px; background:var(--navbg); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); box-shadow:0 14px 34px -14px rgba(124,58,237,.45); z-index:40; }
+  nav .wrap { height:72px; padding:0 16px; }
+  .brand { font-size:1.3rem; font-weight:800; gap:12px; color:var(--ink); align-items:center; }
+  .brand-mark { position:relative; width:46px; height:46px; border-radius:15px; background:linear-gradient(135deg,#7C3AED,#D946EF); box-shadow:0 10px 24px -6px rgba(168,85,247,.65); display:flex; align-items:center; justify-content:center; }
+  .brand-mark::after { content:""; position:absolute; top:-5px; right:-5px; width:15px; height:15px; border-radius:50%; background:var(--cyan); box-shadow:0 0 0 3px rgba(34,211,238,.28); }
+  .dhead { position:relative; overflow:hidden; margin-top:-82px; padding:122px 0 70px; background:linear-gradient(180deg,var(--hero-a) 0%,var(--hero-b) 32%,var(--hero-c) 66%,var(--hero-d) 100%); }
+  .dhead::after { content:""; position:absolute; inset:0; pointer-events:none; background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px); background-size:56px 56px; -webkit-mask-image:linear-gradient(#000 30%,transparent 92%); mask-image:linear-gradient(#000 30%,transparent 92%); }
+  .dhead .wrap { position:relative; z-index:1; }
+  .pill { display:inline-flex; align-items:center; gap:8px; background:var(--glass); border:1px solid var(--navborder); color:var(--pillc); font-weight:600; font-size:.9rem; padding:10px 18px; border-radius:999px; }
+  .pill .dot { width:11px; height:11px; border-radius:50%; background:var(--cyan); box-shadow:0 0 0 4px rgba(34,211,238,.28); animation:pulsec 1.8s infinite; }
+  .dhead h1 { margin-top:22px; font-size:clamp(2.1rem,9vw,3.4rem); line-height:1.04; font-weight:800; max-width:14ch; }
+  .dlede { margin-top:14px; color:var(--lede); font-size:1.02rem; line-height:1.6; max-width:46ch; }
+  main { position:relative; z-index:1; margin-top:-34px; }
+  .card, .stat { border:1px solid transparent; background:linear-gradient(var(--surface),var(--surface)) padding-box, linear-gradient(135deg,rgba(139,61,255,.5),rgba(217,70,239,.14) 45%,rgba(34,211,238,.4)) border-box; box-shadow:0 18px 40px -26px rgba(139,61,255,.45); }
+  .btn { border-radius:14px; background:linear-gradient(90deg,#7C3AED,#D946EF); color:#fff; box-shadow:0 14px 30px -12px rgba(168,85,247,.7); }
+  .btn.ghost { background:rgba(124,58,237,.07); color:var(--ink); border:1px solid rgba(124,58,237,.30); box-shadow:none; }
+  input:focus, select:focus { outline:none; border-color:var(--violet); box-shadow:0 0 0 3px rgba(124,58,237,.18); }
+  .tab.on { background:linear-gradient(135deg,rgba(124,58,237,.14),rgba(217,70,239,.12)); }
+  .stat b, .badge, .tag { font-family:'JetBrains Mono',ui-monospace,monospace; }
+  .stat b { letter-spacing:0; }
+  .stats .stat:last-child:nth-child(odd) { grid-column:1 / -1; }
+  .dhead h1 { text-wrap:balance; }
+  @keyframes pulsec { 0% { box-shadow:0 0 0 0 rgba(34,211,238,.55); } 70% { box-shadow:0 0 0 10px rgba(34,211,238,0); } 100% { box-shadow:0 0 0 0 rgba(34,211,238,0); } }
+  @media (prefers-reduced-motion: reduce) { *,*::before,*::after { animation:none !important; } }
+
+  /* ===== menu horizontal du bas (style application mobile) ===== */
+  body { padding-bottom: calc(112px + env(safe-area-inset-bottom,0px)); }
+  #flash { bottom: calc(112px + env(safe-area-inset-bottom,0px)) !important; }
+  .bnav { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(12px + env(safe-area-inset-bottom,0px)); width:calc(100% - 24px); max-width:520px; display:flex; gap:2px; padding:8px; border-radius:32px; background:var(--navbg); border:1px solid var(--navborder); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); box-shadow:0 18px 44px -14px rgba(124,58,237,.55); z-index:60; }
+  .bnav a { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; gap:4px; padding:10px 2px 9px; border-radius:24px; font-size:.68rem; font-weight:600; color:var(--soft); text-decoration:none; transition:background .2s, color .2s; }
+  .bnav a svg { width:22px; height:22px; }
+  .bnav a.on { color:#fff; background:linear-gradient(135deg,#7C3AED,#D946EF); box-shadow:0 10px 22px -10px rgba(168,85,247,.85); }
+
+/* Lucide premium bottom navigation */
+.lucide-bottom-nav{position:fixed;z-index:80;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(720px,calc(100% - 24px));display:flex;align-items:center;justify-content:space-between;gap:5px;padding:8px;border:1px solid color-mix(in srgb,var(--line,#ECE8F7) 78%,transparent);border-radius:30px;background:transparent;-webkit-backdrop-filter:blur(20px) saturate(1.35);backdrop-filter:blur(20px) saturate(1.35);box-shadow:0 16px 46px -18px rgba(124,58,237,.42),0 4px 16px rgba(20,16,31,.08)}
+.lucide-bottom-nav a{flex:1;min-width:0;min-height:66px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:8px 4px;border-radius:23px;color:var(--ink-soft,var(--soft,#6B6580));text-decoration:none;font-size:clamp(10px,.75rem,12px);font-weight:700;line-height:1.1;white-space:nowrap;transition:background .22s ease,color .22s ease,transform .22s ease,box-shadow .22s ease}
+.lucide-bottom-nav a svg{width:23px;height:23px;flex:0 0 auto;transition:transform .22s ease}
+.lucide-bottom-nav a.active{color:#fff;background:linear-gradient(135deg,#873BFA 0%,#B832D8 58%,#D946EF 100%);box-shadow:0 9px 22px -9px rgba(168,85,247,.82),inset 0 1px 0 rgba(255,255,255,.2)}
+.lucide-bottom-nav a.active svg{transform:translateY(-1px)}
+.lucide-bottom-nav a:focus-visible{outline:2px solid #22D3EE;outline-offset:2px}
+.lucide-bottom-nav a:active{transform:scale(.97)}
+body{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))!important}
+@media(min-width:900px){.lucide-bottom-nav{display:none}body{padding-bottom:env(safe-area-inset-bottom,0px)!important}}
+@media(prefers-reduced-motion:reduce){.lucide-bottom-nav a,.lucide-bottom-nav a svg{transition:none}}
+
+  /* Rapport Shadow V2 : tableau fluide sur mobile, tableau classique sur écran large */
+  #v2-shadow-report { min-width:0; width:100%; }
+  #v2-shadow-report .table-wrap { width:100%; max-width:100%; min-width:0; overflow:visible; }
+  #v2-shadow-report table { width:100%; border-collapse:collapse; table-layout:fixed; }
+  #v2-shadow-report th, #v2-shadow-report td { padding:9px 7px; text-align:left; vertical-align:top; overflow-wrap:anywhere; word-break:normal; }
+  #v2-shadow-report th { font-size:.75rem; color:var(--soft); }
+  #v2-shadow-report td { font-size:.82rem; border-top:1px solid var(--line); }
+  #v2-shadow-report th:nth-child(2), #v2-shadow-report td:nth-child(2) { width:34%; }
+  @media (max-width:700px) {
+    #v2-shadow-report .table-wrap { overflow:visible; }
+    #v2-shadow-report table, #v2-shadow-report tbody { display:block; width:100%; }
+    #v2-shadow-report thead { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    #v2-shadow-report tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 12px; padding:12px; margin:0 0 10px; border:1px solid var(--line); border-radius:14px; background:var(--surface); min-width:0; }
+    #v2-shadow-report td { display:flex; flex-direction:column; min-width:0; padding:0; border:0; font-size:.84rem; overflow-wrap:anywhere; }
+    #v2-shadow-report td::before { content:attr(data-label); color:var(--soft); font-size:.68rem; font-weight:700; margin-bottom:3px; }
+    #v2-shadow-report td[data-label="Stratégie"] { grid-column:1 / -1; }
+    #v2-shadow-report td[data-label="Actif"] { font-weight:700; }
+  }
+
+</style>
+<style>
+/* Lucide global theme switch */
+#lucide-theme-toggle{position:fixed;top:14px;right:14px;z-index:10050;display:inline-flex;align-items:center;gap:8px;padding:9px 13px;border:1px solid var(--line,rgba(124,58,237,.2));border-radius:999px;background:color-mix(in srgb,var(--surface,#fff) 88%,transparent);color:var(--ink,#17132B);box-shadow:0 8px 24px rgba(45,20,90,.16);backdrop-filter:blur(14px);font:700 12px/1 Inter,system-ui,sans-serif;cursor:pointer;transition:transform .2s ease,box-shadow .2s ease,background .2s ease}
+#lucide-theme-toggle:hover{transform:translateY(-1px);box-shadow:0 12px 28px rgba(124,58,237,.22)}
+#lucide-theme-toggle svg{width:17px;height:17px;flex:none}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#100D1A;--surface:#1B162B;--ink:#F4F0FF;--ink-soft:#B4A9CF;--soft:#B4A9CF;--line:#332849;--lav:#28203D;--cyan:#22D3EE;--violet:#A78BFA;--grad:linear-gradient(135deg,#9333EA,#D946EF)}
+:root[data-theme="dark"] body{background-color:var(--bg)!important;color:var(--ink)}
+:root[data-theme="dark"] .card,:root[data-theme="dark"] .panel,:root[data-theme="dark"] .metric-card,:root[data-theme="dark"] .stat-card,:root[data-theme="dark"] .section-card{background-color:var(--surface);border-color:var(--line);color:var(--ink)}
+:root[data-theme="dark"] input,:root[data-theme="dark"] select,:root[data-theme="dark"] textarea{background:#211A33;color:var(--ink);border-color:var(--line)}
+:root[data-theme="dark"] table th,:root[data-theme="dark"] table td{border-color:var(--line)}
+:root[data-theme="dark"] .muted,:root[data-theme="dark"] .note,:root[data-theme="dark"] .soft{color:var(--soft)}
+:root[data-theme="dark"] nav,:root[data-theme="dark"] .bottom{background:color-mix(in srgb,var(--surface) 90%,transparent);border-color:var(--line)}
+:root[data-theme="dark"] .lucide-bottom-nav{background:transparent!important;border-color:rgba(255,255,255,.16)!important}
+:root[data-theme="dark"] .btn,:root[data-theme="dark"] button:not(#lucide-theme-toggle){background-color:#251D39;color:var(--ink);border-color:var(--line)}
+:root[data-theme="dark"] .btn.primary,:root[data-theme="dark"] button.primary{background:var(--grad);color:#fff;border-color:transparent}
+@media(max-width:700px){#lucide-theme-toggle{top:10px;right:10px;padding:8px 10px}#lucide-theme-toggle .theme-label{display:none}}
+@media(prefers-reduced-motion:reduce){#lucide-theme-toggle{transition:none}}
+</style><script>(function(){const KEY='lucide_theme';let saved=null;try{saved=localStorage.getItem(KEY)}catch(e){}const initial=saved||(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.theme=initial;document.documentElement.style.colorScheme=initial;})();</script>
+
+
+<link rel="stylesheet" href="/lx-nav.css"><link rel="stylesheet" href="/lx-theme.css"><link rel="stylesheet" href="/lx-fx.css">
+<style id="lucide-admin-mobile-overflow-fix">
+  /* Empêche le débordement horizontal de l'administration sur mobile */
+  html, body {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  .wrap, main.wrap, #app {
+    width: 100%;
+    min-width: 0;
+    max-width: 820px;
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+  .tab {
+    min-width: 0;
+    max-width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: normal;
+    line-height: 1.2;
+    padding: 10px 6px;
+  }
+  .stats, .cols, .cols3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-width: 0;
+  }
+  .card, .stat, .stats > *, .cols > *, .cols3 > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  img, svg, video, canvas, table {
+    max-width: 100%;
+  }
+  @media (max-width: 700px) {
+    .tabs {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+    }
+    .tab {
+      font-size: clamp(.68rem, 2.7vw, .82rem);
+      padding: 10px 5px;
+    }
+    .card { padding: 16px; }
+    .stats { gap: 9px; }
+    .stat { padding: 13px; }
+  }
+  @media (max-width: 380px) {
+    .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .wrap { padding-left: 14px; padding-right: 14px; }
+    .card { padding: 13px; }
+  }
+</style>
+
+    <link rel="stylesheet" href="/lx-typography.css">
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand"><span class="brand-mark"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M22 12h-4M6 12H2M12 6V2M12 22v-4"/></svg></span><span>Lu<span class="g">cide</span></span><span class="tag">Admin</span></div>
+</div></nav>
+
+<header class="dhead">
+  <div class="wrap">
+    <span class="pill"><span class="dot"></span>Administration · Lucide</span>
+    <h1>Centre de <span class="g">contrôle</span></h1>
+    <p class="dlede">Abonnés, signaux et diagnostic du moteur, au même endroit.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="cfg" class="msg hidden">API_BASE non configuré : remplace la constante en haut du script par l'URL de ton Worker déployé.</div>
+
+  <section id="login" class="card">
+    <h2>Connexion administrateur</h2>
+    <form id="login-form">
+      <label>Email</label><input type="email" id="em" required>
+      <label>Mot de passe</label><input type="password" id="pw" required>
+      <button class="btn" style="width:100%;margin-top:16px" type="submit">Se connecter</button>
+    </form>
+    <div id="login-msg"></div>
+  </section>
+
+  <div id="app" class="hidden">
+    <div class="row" style="justify-content:flex-end;margin-bottom:12px"><button class="btn ghost sm hidden" id="logout">Déconnexion</button></div>
+    <div class="tabs">
+      <div class="tab on" data-t="ov">Aperçu</div>
+      <div class="tab" data-t="us">Utilisateurs</div>
+      <div class="tab" data-t="sg">Signaux</div>
+      <div class="tab" data-t="bt">Backtest</div>
+      <div class="tab" data-t="learn">Apprentissage</div>
+      <div class="tab" data-t="assets">Actifs</div>
+    </div>
+
+    <section id="ov"><div class="stats" id="stats"></div><div class="card" style="margin-top:16px"><h2>Dernières analyses du moteur</h2><div id="alist"></div></div></section>
+
+    <section id="assets" class="hidden"><div class="card"><h2>Activation / désactivation des actifs</h2><p style="color:var(--soft);font-size:.85rem">Désactiver un actif bloque uniquement les nouvelles analyses et les nouveaux signaux. Le suivi des trades déjà ouverts continue. USTECH est désactivé par défaut pour les tests ; tu peux l’activer ici lorsque tu es prêt.</p><div id="asset-controls"><p class="empty">Chargement des actifs…</p></div></div></section>
+
+    <section id="us" class="hidden">
+      <div class="card">
+        <h2>Attribuer un abonnement</h2>
+        <form id="grant-form">
+          <label>Email de l'utilisateur</label><input type="email" id="g-email" required>
+          <div class="cols">
+            <div><label>Plan</label><select id="g-plan"><option value="starter">Starter</option><option value="pro" selected>Pro</option><option value="elite">Elite</option></select></div>
+            <div><label>Durée (jours)</label><input type="number" id="g-days" value="30" min="1" max="3650"></div>
+          </div>
+          <button class="btn" style="width:100%;margin-top:14px" type="submit">Activer</button>
+        </form>
+      </div>
+      <div class="card">
+        <input type="text" id="uq" placeholder="Rechercher par email…">
+        <div id="ulist" style="margin-top:10px"></div>
+      </div>
+    </section>
+
+    <section id="bt" class="hidden">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>Backtest historique du moteur</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost sm" href="/backtest-replay.html" target="_blank" rel="noopener">Ouvrir Replay M1/M5/M15 ↗</a><a class="btn ghost sm" href="/backtest-report.html" target="_blank" rel="noopener">Rapport local ↗</a></div></div>
+        <p style="color:var(--soft);font-size:.85rem">Rejoue les règles sur des bougies historiques réellement fournies par les sources. Un actif par lancement. La profondeur affichée dépend des limites du fournisseur et du temps de chauffe des indicateurs. <b>Sans CSV importé, le test live ne couvre que quelques heures</b> (105 bougies servent à chauffer les indicateurs) : pour un vrai test, importe les historiques M15, H1, H4 et D1. Les confirmations M15 seront obligatoires dans ce backtest.</p>
+        <div class="cols">
+          <div><label>Marché</label><select id="bt-symbol"><option>XAU/USD</option><option>EUR/USD</option><option>GBP/USD</option><option>USD/JPY</option><option>USD/CAD</option><option>USD/CHF</option><option>AUD/USD</option><option>NZD/USD</option><option>EUR/GBP</option><option>EUR/JPY</option><option>EUR/CAD</option><option>GBP/JPY</option><option>GBP/CAD</option><option>BTC/USD</option><option>ETH/USD</option><option>USTECH</option></select></div>
+          <div><label>Profil</label><select id="bt-profile"><option value="adaptive" selected>Adaptatif</option><option value="strict">Strict</option><option value="balanced">Équilibré</option><option value="active">Actif</option></select></div>
+          <div><label>Fenêtre analysée</label><select id="bt-days"><option value="3">3 derniers jours</option><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option><option value="90">90 derniers jours</option><option value="180">180 derniers jours</option><option value="365">1 an</option><option value="730" selected>2 ans</option></select></div>
+          <div><label>Coût estimé (ATR)</label><input id="bt-cost" type="number" min="0" max="0.2" step="0.01" value="0.04"></div>
+          <div><label>Mode d'analyse</label><select id="bt-mode"><option value="technical">A — Technique seul</option><option value="news_filter">B — Technique + filtre annonces</option><option value="fundamental">C — Technique + annonces + surprise macro</option></select></div>
+        </div>
+        <details open style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Importer les prix historiques (CSV) — stockage D1 gratuit</summary>
+          <p style="color:var(--soft);font-size:.82rem">Importe séparément les bougies M15, 1H, 4H et 1D du marché sélectionné. Format CSV requis : timestamp,open,high,low,close. Timestamp en millisecondes UTC ou date ISO UTC. Les fichiers sont envoyés par lots et stockés dans ta base D1 existante ; aucun R2 n'est nécessaire. Pour le backtest avec confirmations, importe M15 en plus de H1, H4 et D1.</p>
+          <div class="cols"><div><label>Timeframe du fichier</label><select id="bt-import-tf"><option value="M15">15 minutes (M15)</option><option value="1H">1 heure (H1)</option><option value="4H">4 heures (H4)</option><option value="1D">1 jour (D1)</option></select></div><div><label>Fichier CSV OHLC</label><input id="bt-price-file" type="file" accept=".csv,text/csv"></div></div>
+          <button class="btn ghost" id="bt-import" type="button" style="width:100%;margin-top:8px">Importer l'historique dans D1</button><div id="bt-import-status" style="margin-top:8px;color:var(--soft);font-size:.82rem"></div>
+          <div id="bt-data-status" style="margin-top:8px;color:var(--soft);font-size:.82rem"></div>
+        </details>
+        <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Importer les annonces économiques historiques (JSON)</summary>
+          <p style="color:var(--soft);font-size:.82rem">Obligatoire pour les modes B et C. Fournis les événements horodatés en UTC, avec devise, impact, prévision et valeur réelle si disponibles. Le moteur n'invente aucune annonce manquante.</p>
+          <input id="bt-events-file" type="file" accept=".json,application/json" style="margin:8px 0">
+          <textarea id="bt-events" rows="7" style="width:100%;font:12px monospace" placeholder='[{"title":"US CPI y/y","country":"USD","t":"2026-10-15T12:30:00Z","impact":"High","forecast":"3.1","actual":"3.0"}]'></textarea>
+          <small style="color:var(--soft)">Champs : title, country (USD/EUR/GBP/JPY/CAD/CHF/AUD/NZD), t (date ISO UTC ou timestamp millisecondes), impact (High/Medium/Low), forecast, actual, previous.</small>
+        </details>
+        <button class="btn" id="bt-run" style="width:100%;margin-top:14px">Lancer le backtest</button>
+        <div id="bt-result" style="margin-top:14px"></div>
+      </div>
+    </section>
+
+    <section id="learn" class="hidden">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>Apprentissage autonome — V1</h2><button class="btn ghost sm" id="learning-refresh">Actualiser</button></div>
+        <p style="color:var(--soft);font-size:.85rem">Mode observation actif : Lucide mémorise les caractéristiques des setups et leurs résultats. Aucun seuil, signal ou paramètre de production n'est modifié.</p>
+        <div id="learning-summary" class="stats"></div>
+        <h3 style="margin-top:18px">Résultats par actif</h3><div id="learning-assets"></div>
+        <h3 style="margin-top:18px">Résultats par configuration</h3><div id="learning-strategies"></div>
+        <hr style="margin:20px 0;border-color:var(--line)">
+        <h2>Lucide V2 — recommandations sous contrôle humain</h2>
+        <p style="color:var(--soft);font-size:.85rem">Le moteur historique reste actif. Les statistiques V2 proposent des pistes documentées ; une approbation archive la décision mais ne modifie jamais le moteur live.</p>
+        <div class="acts"><button class="btn" id="learning-generate">Générer les recommandations</button><button class="btn ghost" id="learning-origin">Activer Origin</button></div>
+        <div id="learning-control" style="margin-top:12px"></div><div id="v2-shadow-report" style="margin-top:12px"></div><div id="learning-recommendations" style="margin-top:12px"></div>
+      </div>
+    </section>
+
+    <section id="sg" class="hidden">
+      <div class="card">
+        <h2>Moteur GOLD AI autonome</h2><div class="acts"><select id="run-sym" style="width:auto"><option>XAU/USD</option><option>EUR/USD</option><option>GBP/USD</option><option>USD/JPY</option><option>USD/CAD</option><option>USD/CHF</option><option>AUD/USD</option><option>NZD/USD</option><option>EUR/GBP</option><option>EUR/JPY</option><option>EUR/CAD</option><option>GBP/JPY</option><option>GBP/CAD</option><option>BTC/USD</option><option>ETH/USD</option><option>USTECH</option></select><button class="btn ghost sm" id="run">Analyser maintenant</button><button class="btn ghost sm" id="tg-test">Tester Telegram</button><button class="btn ghost sm" id="data-test">Tester les données</button></div><div id="data-out" style="margin-top:8px"></div><small style="display:block;margin-top:8px;color:var(--soft)">Analyse un actif sans IA payante. Un signal n’est publié que si les données, le calendrier et les conditions techniques sont validés.</small>
+      </div>
+      <div class="card">
+        <h2>Créer un signal manuel</h2>
+        <form id="sig-form">
+          <div class="cols">
+            <div><label>Symbole</label><input id="s-symbol" placeholder="XAU/USD" required></div>
+            <div><label>Direction</label><select id="s-dir"><option>BUY</option><option>SELL</option></select></div>
+            <div><label>Entry</label><input id="s-entry" type="number" step="any"></div>
+            <div><label>Stop Loss</label><input id="s-sl" type="number" step="any"></div>
+          </div>
+          <div class="cols3">
+            <div><label>TP1</label><input id="s-tp1" type="number" step="any"></div>
+            <div><label>TP2</label><input id="s-tp2" type="number" step="any"></div>
+            <div><label>TP3</label><input id="s-tp3" type="number" step="any"></div>
+          </div>
+          <div class="cols">
+            <div><label>Confiance (0-100)</label><input id="s-conf" type="number" min="0" max="100"></div>
+            <div><label>R/R</label><input id="s-rr" placeholder="1:3"></div>
+          </div>
+          <label>Stratégie</label><input id="s-strat" placeholder="SMC + Order Blocks">
+          <button class="btn" style="width:100%;margin-top:14px" type="submit">Publier</button>
+        </form>
+      </div>
+      <div class="card signal-manager">
+        <div class="signal-manager-head"><div><h2>Suivi des trades</h2><p>Positions en cours et historique des trades clôturés.</p></div></div>
+        <div class="signal-filters" role="tablist" aria-label="Catégories de signaux">
+          <button class="signal-filter active" type="button" data-sfilter="active" role="tab" aria-selected="true"><span class="filter-dot live"></span>Trades en cours <b id="active-count">0</b></button>
+          <button class="signal-filter" type="button" data-sfilter="closed" role="tab" aria-selected="false"><span class="filter-dot archive"></span>Historique des trades <b id="closed-count">0</b></button>
+        </div>
+        <div id="slist"><div id="sactive"></div><div id="sclosed" class="hidden"></div></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div class="lx-nav" role="navigation" aria-label="Navigation principale">
+<i class="lx-pill" aria-hidden="true"></i>
+<a class="lx-item" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/></svg><span>Accueil</span></a>
+<a class="lx-item" href="/scanner.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg><span>Fonctions</span></a>
+<a class="lx-item" href="/subscription.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l9 9-8 8-9-9Z"/><circle cx="7.5" cy="8.5" r="1.2"/></svg><span>Tarifs</span></a>
+<a class="lx-item" href="/dashboard.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Dashboard</span></a>
+<a class="lx-item" href="/admin.html" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.2 7.7 8 9 4.8-1.3 8-4.5 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg><span>Admin</span></a>
+</div>
+<div id="flash"></div>
+
+<script>
+  // Remplace par l'URL de ton Worker déployé.
+  const API_BASE = ""; // même domaine que le site (Worker + pages statiques)
+
+  const $ = (s) => document.querySelector(s);
+  const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = (t) => (t ? new Date(t * 1000).toLocaleDateString("fr-FR") : "—");
+  const fmtDT = (t) => new Date(t * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+  const EMPTY = '<p class="empty">Rien à afficher.</p>';
+  let token = null;
+  try { token = localStorage.getItem("lucide_admin_token"); } catch (e) {}
+  if (API_BASE.indexOf("YOUR-SUBDOMAIN") > -1) $("#cfg").classList.remove("hidden");
+
+  function flash(text) { const f = $("#flash"); f.textContent = text; f.classList.add("show"); setTimeout(() => f.classList.remove("show"), 2600); }
+
+  // Lit le corps une seule fois et distingue une réponse JSON d'une page HTML Cloudflare.
+  async function readApiResponse(res) {
+    const raw = await res.text();
+    let data = {};
+    if (raw) {
+      try { data = JSON.parse(raw); }
+      catch (_) {
+        const html = /^\s*<!doctype html|^\s*<html/i.test(raw);
+        const detail = html
+          ? "Le serveur a renvoyé une page HTML au lieu du JSON. Vérifie le routage /api/* et le déploiement du Worker."
+          : "Réponse API illisible (JSON invalide).";
+        const error = new Error(detail + " (HTTP " + res.status + ")");
+        error.status = res.status;
+        throw error;
+      }
+    }
+    if (!res.ok) {
+      const error = new Error(data.error || "Erreur API (HTTP " + res.status + ")");
+      error.status = res.status;
+      throw error;
+    }
+    return data;
+  }
+
+  function setToken(t) { token = t; try { t ? localStorage.setItem("lucide_admin_token", t) : localStorage.removeItem("lucide_admin_token"); } catch (e) {} }
+
+  async function api(path, opts) {
+    opts = opts || {};
+    const res = await fetch(API_BASE + path, Object.assign({}, opts, { headers: { "content-type": "application/json", Authorization: "Bearer " + token } }));
+    return readApiResponse(res);
+  }
+  const post = (p, body, method) => api(p, { method: method || "POST", body: JSON.stringify(body || {}) });
+
+  function showLogin(msg) {
+    $("#login").classList.remove("hidden"); $("#app").classList.add("hidden"); $("#logout").classList.add("hidden");
+    $("#login-msg").innerHTML = msg ? '<div class="msg">' + esc(msg) + "</div>" : "";
+  }
+
+  async function boot() {
+    if (!token) return showLogin();
+    try {
+      await loadStats();
+      $("#login").classList.add("hidden"); $("#app").classList.remove("hidden"); $("#logout").classList.remove("hidden");
+    } catch (e) { setToken(null); showLogin(e.message); }
+  }
+
+  $("#login-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try {
+      const r = await fetch(API_BASE + "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: $("#em").value.trim(), password: $("#pw").value }) });
+      const d = await readApiResponse(r);
+      setToken(d.token); boot();
+    } catch (e) { showLogin(e.message); }
+  });
+  $("#logout").onclick = () => { setToken(null); showLogin(); };
+
+  document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((x) => x.classList.remove("on")); t.classList.add("on");
+    ["ov", "us", "sg", "bt", "learn", "assets"].forEach((id) => $("#" + id).classList.toggle("hidden", id !== t.dataset.t));
+    if (t.dataset.t === "ov") loadStats(); if (t.dataset.t === "us") loadUsers(); if (t.dataset.t === "sg") loadSignals(); if (t.dataset.t === "learn") { loadLearning(); loadLearningV2(); } if (t.dataset.t === "assets") loadAssets();
+  }));
+
+  async function loadAssets() {
+    const root = $("#asset-controls");
+    try {
+      const data = await api("/api/admin/assets");
+      root.innerHTML = data.assets.map(a => `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)"><div><b>${esc(a.symbol)}</b><div style="color:var(--soft);font-size:.8rem">${esc(a.label)}${a.testOnly ? " · nouvel actif en test" : ""}</div></div><button class="btn ${a.enabled ? "ghost" : ""} sm" type="button" data-asset-toggle="${esc(a.symbol)}" data-enabled="${a.enabled ? "false" : "true"}">${a.enabled ? "Désactiver" : "Activer"}</button></div>`).join("");
+    } catch (e) { root.textContent = "Erreur : " + e.message; }
+  }
+  $("#asset-controls").addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("[data-asset-toggle]"); if (!btn) return;
+    const symbol = btn.dataset.assetToggle, enabled = btn.dataset.enabled === "true";
+    btn.disabled = true;
+    try { await post("/api/admin/assets", { symbol, enabled }); flash(symbol + (enabled ? " activé" : " désactivé")); await loadAssets(); }
+    catch (e) { flash(e.message); btn.disabled = false; }
+  });
+
+  function parseTs(v) {
+    const s = String(v).trim();
+    let m = s.match(/^(\d{2})[.\/-](\d{2})[.\/-](\d{4})[ T](\d{2}):(\d{2})(?::(\d{2}))?/); // 20.11.2026 12:00:00 (jour.mois.année, UTC)
+    if (m) return Date.UTC(+m[3], +m[2]-1, +m[1], +m[4], +m[5], +(m[6]||0));
+    m = s.match(/^(\d{4})[.\/-](\d{2})[.\/-](\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/); // 2026-11-20 12:00 ou 2026.11.20 (UTC si aucun fuseau)
+    if (m) return m[7] ? Date.parse(s.replace(" ", "T")) : Date.UTC(+m[1], +m[2]-1, +m[3], +(m[4]||0), +(m[5]||0), +(m[6]||0));
+    return Date.parse(s);
+  }
+  function parsePriceCsv(raw) {
+    const lines = raw.replace(/^\uFEFF/, "").split(/\r?\n/).filter(x => x.trim());
+    if (lines.length < 2) throw new Error("CSV vide ou sans lignes de données.");
+    const delim = lines[0].includes(";") ? ";" : lines[0].includes("\t") ? "\t" : ",";
+    const clean = x => x.trim().replace(/^["'<]+|["'>]+$/g, "").toLowerCase();
+    const headers = lines[0].split(delim).map(clean);
+    const find = names => headers.findIndex(h => names.includes(h));
+    let ti = find(["timestamp","datetime","gmt time","time (utc)","utc","open_time","open time","date time"]), di = -1, tmi = -1;
+    if (ti < 0) { di = find(["date"]); tmi = find(["time"]); if (di < 0 || tmi < 0) { ti = di >= 0 ? di : tmi; di = -1; tmi = -1; } }
+    if (ti < 0 && di < 0 && tmi < 0 && headers.includes("local time")) throw new Error("Ce fichier est en heure locale : exporte-le en heure GMT (UTC), sinon toutes les bougies seraient décalées.");
+    const oi=find(["open","o"]), hi=find(["high","h"]), li=find(["low","l"]), ci=find(["close","c"]);
+    if ((ti < 0 && (di < 0 || tmi < 0)) || [oi,hi,li,ci].some(x=>x<0)) throw new Error("Colonnes requises : timestamp,open,high,low,close. Colonnes trouvées dans ton fichier : " + headers.join(", ") + ".");
+    const bars=[];
+    for (let i=1;i<lines.length;i++) { const a=lines[i].split(delim).map(x=>x.trim().replace(/^"|"$/g,"")); const stamp = di>=0 ? a[di]+" "+a[tmi] : a[ti]; let t=Number(stamp); if (!Number.isFinite(t)) t=parseTs(stamp); else if (t<1e12) t*=1000; const o=Number(a[oi]),h=Number(a[hi]),l=Number(a[li]),c=Number(a[ci]); if ([t,o,h,l,c].every(Number.isFinite)&&h>=Math.max(o,c,l)&&l<=Math.min(o,c)) bars.push({t:Math.floor(t),o,h,l,c}); }
+    const map=new Map(); bars.forEach(b=>map.set(b.t,b)); return [...map.values()].sort((a,b)=>a.t-b.t);
+  }
+  async function refreshBtDataStatus() { try { const r=await api("/api/admin/backtest/data?symbol="+encodeURIComponent($("#bt-symbol").value)); $("#bt-data-status").textContent = r.history.length ? "Historique importé : "+r.history.map(x=>x.timeframe+" — "+x.bars+" bougies ("+x.first_month+" → "+x.last_month+")").join(" | ") : "Aucun historique importé dans D1 pour ce marché."; } catch(e) { $("#bt-data-status").textContent=e.message; } }
+  $("#bt-symbol").addEventListener("change", refreshBtDataStatus);
+  $(".tab[data-t=bt]").addEventListener("click", refreshBtDataStatus);
+  $("#bt-import").onclick = async () => { const f=$("#bt-price-file").files[0], out=$("#bt-import-status"), btn=$("#bt-import"); if(!f) return alert("Choisis un fichier CSV."); btn.disabled=true; out.textContent="Lecture du fichier…"; try { const bars=parsePriceCsv(await f.text()); if(!bars.length) throw new Error("Aucune bougie OHLC valide trouvée."); let sent=0; for(let i=0;i<bars.length;i+=3000) { const batch=bars.slice(i,i+3000); await api("/api/admin/backtest/data",{method:"POST",body:JSON.stringify({symbol:$("#bt-symbol").value,timeframe:$("#bt-import-tf").value,bars:batch})}); sent+=batch.length; out.textContent="Import en cours : "+sent+" / "+bars.length+" bougies…"; } out.textContent="Import terminé : "+sent+" bougies "+$("#bt-import-tf").value+" enregistrées."; await refreshBtDataStatus(); } catch(e) { out.textContent="Erreur : "+e.message; } finally { btn.disabled=false; } };
+
+  $("#bt-events-file").addEventListener("change", async (ev) => {
+    const file = ev.target.files && ev.target.files[0]; if (!file) return;
+    try { const raw = await file.text(); const parsed = JSON.parse(raw); if (!Array.isArray(parsed)) throw new Error("Le fichier doit contenir une liste JSON."); $("#bt-events").value = JSON.stringify(parsed, null, 2); }
+    catch (e) { alert("Fichier d'annonces invalide : " + e.message); }
+  });
+
+  $("#bt-run").onclick = async () => {
+    const button = $("#bt-run"), out = $("#bt-result");
+    button.disabled = true; button.textContent = "Backtest en cours…"; out.innerHTML = '<p class="empty">Récupération des bougies et simulation. Cela peut prendre quelques instants.</p>';
+    try {
+      let events = [];
+      if (["news_filter", "fundamental"].includes($("#bt-mode").value)) {
+        try { events = JSON.parse($("#bt-events").value || "[]"); if (!Array.isArray(events)) throw new Error("Le JSON doit être une liste d'annonces."); }
+        catch (e) { throw new Error("Format JSON des annonces invalide : " + e.message); }
+      }
+      const base = { symbol: $("#bt-symbol").value, profile: $("#bt-profile").value, days: Number($("#bt-days").value), costAtr: Number($("#bt-cost").value), mode: $("#bt-mode").value, events };
+      let r, cursor = 104, state = null, calls = 0;
+      do {
+        r = await api("/api/admin/backtest", { method: "POST", body: JSON.stringify({ ...base, cursor, state }) });
+        calls++;
+        if (r.partial) {
+          cursor = r.cursor; state = r.state;
+          button.textContent = "Backtest… " + r.progress + "%";
+          out.innerHTML = '<p class="empty">Simulation par blocs pour respecter la limite CPU Cloudflare : ' + r.progress + '%</p>';
+        }
+      } while (r.partial);
+      const m = r.metrics;
+      const val = (v, suffix="") => v == null ? "—" : v + suffix;
+      out.innerHTML = '<div class="stats">' + [
+        ["Trades clôturés", m.trades], ["Win rate (TP1+)", val(m.win_rate, "%")], ["Profit factor", val(m.profit_factor)], ["Espérance", val(m.expectancy_r, " R")], ["R net", val(m.total_r, " R")], ["Drawdown max", val(m.max_drawdown_r, " R")]
+      ].map(x => '<div class="stat"><small>'+esc(x[0])+'</small><b>'+esc(x[1])+'</b></div>').join('') + '</div>' +
+      '<p style="color:var(--soft);font-size:.82rem;margin:12px 0">'+esc(r.symbol)+' · '+esc(r.profile)+' · source '+esc(r.source)+' · fenêtre réellement parcourue : '+esc(r.coverage_start ? new Date(r.coverage_start).toLocaleString('fr-FR') : '—')+' → '+esc(r.coverage_end ? new Date(r.coverage_end).toLocaleString('fr-FR') : '—')+' · '+esc(r.decisions)+' décisions · '+esc(r.setups)+' setups · coût '+esc(r.cost_atr)+' ATR</p>' +
+      '<h3>Historique des trades détectés</h3>' + (r.trades.length ? '<div style="overflow:auto"><table><thead><tr><th>Date</th><th>Résultat</th><th>Coût (R)</th></tr></thead><tbody>'+r.trades.map(t=>'<tr><td>'+esc(new Date(t.date).toLocaleString("fr-FR"))+'</td><td>'+esc(t.result)+'</td><td>'+esc(t.cost_r)+'</td></tr>').join('')+'</tbody></table></div>' : '<p class="empty">Aucun setup validé sur cette fenêtre.</p>') + '<p style="color:var(--soft);font-size:.78rem;margin-top:12px">'+esc(r.note)+'</p>';
+    } catch (e) { out.innerHTML = '<p class="empty">'+esc(e.message)+'</p>'; }
+    finally { button.disabled = false; button.textContent = "Lancer le backtest"; }
+  };
+
+  async function loadAnalysis() {
+    try {
+      const a = await api("/api/admin/analysis");
+      const ST = { rejected: "Rejeté (règles)", published: "Signal publié", ai_rejected: "Rejeté par les IA", ai_signal: "Signal IA indépendant", stale: "Données obsolètes", no_ai: "Aucune IA configurée", error: "Erreur" };
+      $("#alist").innerHTML = a.length ? a.map((x) => {
+        const failed = (x.gates || []).filter((g) => !g.ok).map((g) => esc(g.name) + " : " + esc(g.detail)).join("<br>");
+        const avis = ((x.ai && x.ai.verdicts) || []).concat((x.ai && x.ai.independent && x.ai.independent.verdicts) || []).map(function (v) { return "<small>• " + esc(String(v.provider).split(":")[0]) + " : " + esc(v.decision) + " " + esc(v.confidence) + " % — " + esc((v.reasoning || "").slice(0, 220)) + "</small>"; }).join("");
+        const ai = (x.ai && x.ai.consensus ? "<small>IA (validation) : " + esc(x.ai.consensus) + (x.ai.errors && x.ai.errors.length ? " · erreurs : " + esc(x.ai.errors.join(" | ")) : "") + "</small>" : "") + (x.ai && x.ai.independent ? "<small>IA indépendante : " + esc(x.ai.independent.consensus) + (x.ai.independent.guard ? " · " + esc(x.ai.independent.guard) : "") + (x.ai.independent.errors && x.ai.independent.errors.length ? " · erreurs : " + esc(x.ai.independent.errors.join(" | ")) : "") + "</small>" : "");
+        return '<div class="item"><div><b>' + esc(x.symbol) + (x.dir ? " · " + esc(x.dir) : "") + " · score " + esc(x.score) + "</b><small>" + fmtDT(x.ts) + " · " + esc(ST[x.status] || x.status) + "</small>" + (failed ? "<small>Bloqué par : " + failed + "</small>" : (x.note ? "<small>" + esc(x.note) + "</small>" : "")) + ai + avis + "</div></div>";
+      }).join("") : '<p class="empty">Aucune analyse pour le moment (le cron s\u2019exécute toutes les 30 min).</p>';
+    } catch (e) { flash(e.message); }
+  }
+
+  async function loadLearning() {
+    try {
+      const r = await api("/api/admin/learning");
+      const m = (r.totals && r.totals[0]) || {};
+      const val = v => v == null ? "—" : v;
+      $("#learning-summary").innerHTML = [["Setups capturés",m.total||0],["Gagnants (TP1+)",m.wins||0],["Pertes (SL)",m.losses||0],["Encore ouverts",m.open||0],["R moyen",val(m.avg_r)]] .map(x=>'<div class="stat"><small>'+esc(x[0])+'</small><b>'+esc(x[1])+'</b></div>').join("");
+      const table = rows => rows.length ? '<div style="overflow:auto"><table><thead><tr><th>Groupe</th><th>Trades</th><th>Gagnants</th><th>SL</th><th>R moyen</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.symbol||x.strategy||"—")+'</td><td>'+esc(x.trades)+'</td><td>'+esc(x.wins||0)+'</td><td>'+esc(x.losses||0)+'</td><td>'+esc(x.avg_r==null?"—":x.avg_r)+'</td></tr>').join("")+'</tbody></table></div>' : '<p class="empty">Pas encore assez de signaux enregistrés.</p>';
+      $("#learning-assets").innerHTML = table(r.byAsset||[]);
+      $("#learning-strategies").innerHTML = table(r.byStrategy||[]);
+    } catch(e) { $("#learning-summary").innerHTML='<p class="empty">'+esc(e.message)+'</p>'; }
+  }
+  $("#learning-refresh").addEventListener("click", () => { loadLearning(); loadLearningV2(); });
+  async function loadLearningV2() {
+    const controlEl = $("#learning-control");
+    const reportEl = $("#v2-shadow-report");
+    const recommendationsEl = $("#learning-recommendations");
+    controlEl.innerHTML = '<p class="empty">Chargement du statut Origin…</p>';
+    reportEl.innerHTML = '<p class="empty">Chargement des données d’apprentissage Origin…</p>';
+    recommendationsEl.innerHTML = '<p class="empty">Chargement des recommandations…</p>';
+
+    const request = async (path) => {
+      try { return { ok: true, data: await api(path) }; }
+      catch (error) { return { ok: false, error: error && error.message ? error.message : String(error) }; }
+    };
+    const [controlResult, rowsResult, shadowResult] = await Promise.all([
+      request("/api/admin/learning/control"),
+      request("/api/admin/learning/recommendations"),
+      request("/api/admin/learning/v2")
+    ]);
+
+    if (controlResult.ok) {
+      const control = controlResult.data;
+      const c = control.control || {};
+      controlEl.innerHTML = '<div class="item"><div><b>Moteur actif : ' + esc(c.active_engine === "origin" ? "ORIGINE (ICT/SMC/CRT)" : "INCONNU — vérifier la configuration") + '</b><small>' + esc(control.pending || 0) + ' proposition(s) en attente · ' + esc(c.reason || "Aucune raison enregistrée") + '</small><small>Shadow V2 apprend exclusivement des signaux et résultats Origin.</small></div><span class="badge">ORIGIN ACTIF</span></div>';
+    } else {
+      controlEl.innerHTML = '<p class="empty">Erreur statut Origin : ' + esc(controlResult.error) + '</p>';
+    }
+
+    if (shadowResult.ok) {
+      const shadow = shadowResult.data || {};
+      const st = shadow.totals || {};
+      const byAsset = Array.isArray(shadow.recommendations) ? shadow.recommendations : [];
+      reportEl.innerHTML = '<div class="item"><div><b>Shadow V2 — Apprentissage depuis Origin</b><small>' + esc(st.trades || 0) + ' trades clôturés · ' + esc(st.wins || 0) + ' TP · ' + esc(st.losses || 0) + ' SL · R moyen : ' + esc(st.avg_r == null ? "—" : st.avg_r) + '</small><small>Source : signal_learning · aucun scan marché autonome · aucune modification automatique du moteur Origin.</small></div><span class="badge">APPRENTISSAGE</span></div>' + (byAsset.length ? '<div class="table-wrap"><table><thead><tr><th>Actif</th><th>Stratégie</th><th>Trades</th><th>TP</th><th>SL</th><th>R moyen</th><th>État</th></tr></thead><tbody>' + byAsset.map(x => '<tr><td data-label="Actif">' + esc(x.symbol) + '</td><td data-label="Stratégie">' + esc(x.strategy) + '</td><td data-label="Trades">' + esc(x.trades) + '</td><td data-label="TP">' + esc(x.wins || 0) + '</td><td data-label="SL">' + esc(x.losses || 0) + '</td><td data-label="R moyen">' + esc(x.avg_r == null ? "—" : x.avg_r) + '</td><td data-label="État">' + esc(x.status) + (x.recommendation_stage === "preliminary" ? " · Préliminaire" : "") + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="empty">Aucun trade Origin clôturé et classé pour le moment.</p>');
+    } else {
+      reportEl.innerHTML = '<p class="empty">Impossible de charger le rapport V2 : ' + esc(shadowResult.error) + '. Vérifie la route /api/admin/learning/v2 et les journaux du Worker.</p>';
+    }
+
+    if (rowsResult.ok && Array.isArray(rowsResult.data)) {
+      const rows = rowsResult.data;
+      recommendationsEl.innerHTML = rows.length ? rows.map(x => '<div class="item"><div><b>' + esc(x.symbol) + ' · ' + esc(x.strategy) + '</b><small>' + esc(x.status) + ' · ' + esc(x.recommendation) + '</small><small>Échantillon : ' + esc(x.evidence && x.evidence.trades != null ? x.evidence.trades : "—") + ' trades · Win rate : ' + esc(x.evidence && x.evidence.win_rate != null ? x.evidence.win_rate : "—") + '% · R moyen : ' + esc(x.evidence && x.evidence.avg_r != null ? x.evidence.avg_r : "—") + '</small></div>' + (x.status === 'pending' ? '<div class="acts"><button class="btn ghost sm" data-learning-approve="' + esc(x.id) + '">Approuver</button><button class="btn ghost sm danger" data-learning-reject="' + esc(x.id) + '">Refuser</button></div>' : '<span class="badge">' + esc(x.status) + '</span>') + '</div>').join('') : '<p class="empty">Aucune recommandation enregistrée pour le moment.</p>';
+    } else {
+      recommendationsEl.innerHTML = '<p class="empty">Impossible de charger les recommandations : ' + esc(rowsResult.ok ? "réponse API inattendue" : rowsResult.error) + '</p>';
+    }
+  }
+  $("#learning-generate").addEventListener("click", async () => { try { const r=await post("/api/admin/learning/recommendations/generate",{}); flash(r.created + " nouvelle(s) recommandation(s)"); await loadLearningV2(); } catch(e) { flash(e.message); } });
+  $("#learning-origin").addEventListener("click", async () => { if(!confirm("Activer le moteur historique Origin ?")) return; try { await post("/api/admin/learning/engine",{engine:"origin"}); flash("Moteur Origin activé"); await loadLearningV2(); } catch(e) { flash(e.message); } });
+  $("#learning-recommendations").addEventListener("click", async ev => { const id=ev.target.dataset.learningApprove || ev.target.dataset.learningReject; if(!id) return; const action=ev.target.dataset.learningApprove ? "approve" : "reject"; try { await post("/api/admin/learning/recommendations/"+encodeURIComponent(id)+"/"+action,{}); flash(action === "approve" ? "Recommandation approuvée (non appliquée)" : "Recommandation refusée"); await loadLearningV2(); } catch(e) { flash(e.message); } });
+
+  async function loadStats() {
+    loadAnalysis(); loadLearningV2();
+    const s = await api("/api/admin/stats");
+    const plans = Object.keys(s.by_plan).map((k) => k + " " + s.by_plan[k]).join(" · ");
+    const cards = [["Utilisateurs", s.users, ""], ["Abonnés actifs", s.active_subscribers, plans], ["Signaux (24 h)", s.signals_24h, ""], ["Signaux ouverts", s.open_signals, ""], ["Taux de réussite (90 j)", s.win_rate == null ? "—" : s.win_rate + " %", s.wins + " gagnants (TP1/TP2/TP3) · " + s.losses + " stoppés · règles " + (s.rules_rate == null ? "—" : s.rules_rate + " %") + " · IA seule " + (s.ai_rate == null ? "—" : s.ai_rate + " %")]];
+    $("#stats").innerHTML = cards.map((c) => '<div class="stat"><span>' + c[0] + "</span><b>" + esc(c[1]) + "</b>" + (c[2] ? "<small>" + esc(c[2]) + "</small>" : "") + "</div>").join("");
+  }
+
+  async function loadUsers() {
+    try {
+      const u = await api("/api/admin/users?q=" + encodeURIComponent($("#uq").value.trim()));
+      $("#ulist").innerHTML = u.length ? u.map((x) =>
+        '<div class="item"><div><b>' + esc(x.email) + "</b><small>Inscrit le " + fmt(x.created_at) + '</small></div><div class="acts">' +
+        (x.plan ? '<span class="badge">' + esc(x.plan) + " → " + fmt(x.plan_end) + "</span>" : '<span class="badge off">Aucun plan</span>') +
+        '<button class="btn ghost sm" data-grant="' + esc(x.email) + '">Attribuer</button>' +
+        (x.plan ? '<button class="btn ghost sm danger" data-revoke="' + esc(x.email) + '">Révoquer</button>' : "") + "</div></div>").join("") : EMPTY;
+    } catch (e) { flash(e.message); }
+  }
+  let uT; $("#uq").addEventListener("input", () => { clearTimeout(uT); uT = setTimeout(loadUsers, 300); });
+
+  $("#ulist").addEventListener("click", async (ev) => {
+    const g = ev.target.dataset.grant, r = ev.target.dataset.revoke;
+    if (g) { $("#g-email").value = g; $("#g-email").scrollIntoView({ behavior: "smooth", block: "center" }); }
+    if (r && confirm("Révoquer l'abonnement de " + r + " ?")) { try { await post("/api/admin/subscriptions/revoke", { email: r }); flash("Abonnement révoqué"); loadUsers(); } catch (e) { flash(e.message); } }
+  });
+
+  $("#grant-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try { await post("/api/admin/subscriptions", { email: $("#g-email").value.trim(), plan: $("#g-plan").value, days: Number($("#g-days").value) }); flash("Abonnement activé"); loadUsers(); }
+    catch (e) { flash(e.message); }
+  });
+
+  async function loadSignals() {
+    try {
+      const signals = await api("/api/admin/signals");
+      const active = signals.filter(x => !x.outcome || x.outcome === "open");
+      const closed = signals.filter(x => x.outcome && x.outcome !== "open");
+      const renderSignal = (x, isClosed) => {
+        const hid = x.status === "hidden";
+        const outcome = x.outcome || "open";
+        return '<div class="item' + (hid ? " dim" : "") + '"><div><b>' + esc(x.symbol) + " · " + esc(x.direction) + '</b><small>' + esc(x.source || "auto") + ' · ' + esc(outcome) + ' · ' + (x.confidence == null ? "—" : x.confidence + "%") +
+          " · E " + (x.entry == null ? "—" : x.entry) + " SL " + (x.stop_loss == null ? "—" : x.stop_loss) + " TP1 " + (x.tp1 == null ? "—" : x.tp1) + '</small><small>' + fmtDT(x.created_at) + (hid ? " · masqué" : "") +
+          '</small></div><div class="acts">' + (!isClosed ? '<button class="btn ghost sm" data-close="' + esc(x.id) + '">Clôturer</button>' : '<span class="badge off">Clôturé</span>') + '<button class="btn ghost sm" data-tog="' + esc(x.id) + '" data-st="' + (hid ? "published" : "hidden") + '">' + (hid ? "Afficher" : "Masquer") +
+          '</button><button class="btn ghost sm danger" data-del="' + esc(x.id) + '">Supprimer</button></div></div>';
+      };
+      $("#sactive").innerHTML = active.length ? '<div class="signal-list">' + active.map(x => renderSignal(x, false)).join("") + '</div>' : EMPTY;
+      $("#sclosed").innerHTML = closed.length ? '<div class="signal-list">' + closed.map(x => renderSignal(x, true)).join("") + '</div>' : EMPTY;
+      $("#active-count").textContent = active.length;
+      $("#closed-count").textContent = closed.length;
+    } catch (e) { flash(e.message); }
+  }
+
+  $("#slist").addEventListener("click", async (ev) => {
+    const filter = ev.target.closest("[data-sfilter]");
+    if (filter) {
+      const showClosed = filter.dataset.sfilter === "closed";
+      $("#sactive").classList.toggle("hidden", showClosed);
+      $("#sclosed").classList.toggle("hidden", !showClosed);
+      document.querySelectorAll("[data-sfilter]").forEach(b => { const on = b === filter; b.classList.toggle("active", on); b.setAttribute("aria-selected", String(on)); });
+      return;
+    }
+    const t = ev.target.closest("[data-tog]")?.dataset.tog, d = ev.target.closest("[data-del]")?.dataset.del, c = ev.target.closest("[data-close]")?.dataset.close;
+    try {
+      if (c && confirm("Clôturer ce trade ? Il ne sera compté ni gagnant ni perdant et l'actif sera libéré pour un nouveau signal.")) { await post("/api/admin/signals/" + c, { outcome: "closed" }, "PATCH"); flash("Trade clôturé"); loadSignals(); }
+      if (t) { const target = ev.target.closest("[data-tog]"); await post("/api/admin/signals/" + t, { status: target.dataset.st }, "PATCH"); loadSignals(); }
+      if (d && confirm("Supprimer définitivement ce signal ?")) { await api("/api/admin/signals/" + d, { method: "DELETE" }); flash("Signal supprimé"); loadSignals(); }
+    } catch (e) { flash(e.message); }
+  });
+
+  $("#sig-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const v = (id) => $(id).value.trim();
+    try {
+      await post("/api/admin/signals", { symbol: v("#s-symbol"), direction: $("#s-dir").value, entry: v("#s-entry"), stop_loss: v("#s-sl"), tp1: v("#s-tp1"), tp2: v("#s-tp2"), tp3: v("#s-tp3"), confidence: v("#s-conf"), rr_ratio: v("#s-rr"), strategy: v("#s-strat") });
+      flash("Signal publié"); ev.target.reset(); loadSignals();
+    } catch (e) { flash(e.message); }
+  });
+
+  $("#data-test").addEventListener("click", async () => {
+    const btn = $("#data-test"); btn.disabled = true; btn.textContent = "Test en cours…";
+    try {
+      const r = await post("/api/admin/datatest", { symbol: $("#run-sym").value });
+      $("#data-out").innerHTML = r.sources.map((s) => '<small style="display:block;color:' + (s.ok ? "var(--green)" : "var(--red)") + '">' + (s.ok ? "✔ " : "✖ ") + esc(s.provider) + " (" + esc(s.id) + ") — " + esc(s.detail) + "</small>").join("");
+    } catch (e) { flash(e.message); } finally { btn.disabled = false; btn.textContent = "Tester les données"; }
+  });
+
+  $("#tg-test").addEventListener("click", async () => {
+    try { const r = await post("/api/admin/telegram/test"); flash("Telegram : message envoyé (" + r.sent + ")"); } catch (e) { flash("Telegram : " + e.message); }
+  });
+
+  $("#run").addEventListener("click", async () => {
+    const btn = $("#run"); btn.disabled = true; btn.textContent = "Analyse en cours…";
+    try {
+      const r = await post("/api/admin/run-signals", { symbol: $("#run-sym").value });
+      const x = r.results[0]; flash(x ? x.symbol + " : " + x.status + " (score " + x.score + ")" + (x.note && (x.status === "error" || x.status === "skipped") ? " — " + x.note : "") : "Aucun actif analysé");
+      loadSignals(); loadAnalysis();
+    } catch (e) { flash(e.message); } finally { btn.disabled = false; btn.textContent = "Analyser maintenant"; }
+  });
+
+  boot();
+</script>
+<script>(function(){const root=document.documentElement;const key='lucide_theme';function paint(mode){root.dataset.theme=mode;root.style.colorScheme=mode;try{localStorage.setItem(key,mode)}catch(e){}const b=document.getElementById('lucide-theme-toggle');if(b){b.setAttribute('aria-label',mode==='dark'?'Activer le mode clair':'Activer le mode nuit');b.setAttribute('aria-pressed',String(mode==='dark'));b.innerHTML=mode==='dark'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg><span class="theme-label">Mode clair</span>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></svg><span class="theme-label">Mode nuit</span>'}}document.addEventListener('DOMContentLoaded',function(){let b=document.getElementById('lucide-theme-toggle');if(!b){b=document.createElement('button');b.id='lucide-theme-toggle';b.type='button';b.innerHTML='Mode nuit';b.addEventListener('click',()=>paint(root.dataset.theme==='dark'?'light':'dark'));document.body.appendChild(b)}paint(root.dataset.theme==='dark'?'dark':'light')});})();</script><script src="/lx-nav.js" defer></script><script src="/lx-header.js" defer></script><script src="/lx-fx.js" defer></script></body>
+</html>
