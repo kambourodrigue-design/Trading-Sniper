@@ -236,11 +236,17 @@ async function runEngineCore(env: Env, opts: { force?: boolean; symbol?: string 
     await cacheSet(env, "trk:last", "1", 25 * 60);
     changed = await trackOutcomes(env, now).catch((e) => { console.error("suivi des résultats", e); return false; });
   }
-  if (await cacheGet(env, "data:pause")) { if (changed) await env.CACHE.delete("signals:latest"); return results; } // quota de données épuisé
+  if (await cacheGet(env, "data:pause")) {
+    if (changed) await env.CACHE.delete("signals:latest");
+    if (opts.symbol) results.push({ symbol: opts.symbol, status: "skipped", score: 0, note: "fournisseur de données en pause (quota/erreur) — réessayer plus tard" });
+    return results;
+  } // quota de données épuisé // quota de données épuisé
   const cal = await getCalendar(env);
 
   const due: Array<{ s: SymbolCfg; last: number }> = [];
-  const assetFlagsRaw = await cacheGet(env, "admin:assets-enabled:v1");
+  // Les réglages sont écrits dans KV par l'onglet Actifs (admin.ts) : les lire au même endroit.
+  // (Avant : lecture dans le cache D1, donc l'interrupteur n'avait aucun effet sur le moteur.)
+  const assetFlagsRaw = await env.CACHE.get("admin:assets-enabled:v1").catch(() => null) ?? await cacheGet(env, "admin:assets-enabled:v1");
   let assetFlags: Record<string, boolean> = {};
   if (assetFlagsRaw) { try { assetFlags = JSON.parse(assetFlagsRaw) as Record<string, boolean>; } catch { assetFlags = {}; } }
   for (const s of SYMBOLS) {
@@ -250,7 +256,13 @@ async function runEngineCore(env: Env, opts: { force?: boolean; symbol?: string 
     const enabled = Object.prototype.hasOwnProperty.call(assetFlags, s.symbol)
       ? assetFlags[s.symbol] !== false
       : s.symbol !== "USTECH";
-    if (!enabled) continue;
+    // Analyse manuelle d'un actif précis (bouton « Analyser maintenant ») : on la laisse passer même si
+    // l'actif est désactivé pour le cron (ex. USTECH, désactivé par défaut pour les tests).
+    const manualPick = Boolean(opts.force && opts.symbol);
+    if (!enabled && !manualPick) {
+      if (opts.symbol) results.push({ symbol: s.symbol, status: "skipped", score: 0, note: "actif désactivé (onglet Actifs)" });
+      continue;
+    }
     if (!opts.force && !isMarketOpen(s, now)) continue;
     if (!opts.force && await cacheGet(env, `dis:${s.symbol}`)) continue; // actif désactivé (formule de données insuffisante)
     const st = await env.DB.prepare("SELECT last_hour FROM analysis_state WHERE symbol = ?").bind(s.symbol).first<{ last_hour: number }>();
@@ -273,6 +285,10 @@ async function runEngineCore(env: Env, opts: { force?: boolean; symbol?: string 
       if (/allowance-exhausted/i.test(msg)) await cacheSet(env, "data:pause", msg, 3600);
       results.push({ symbol: s.symbol, status: "error", score: 0, note: msg });
     }
+  }
+  if (opts.symbol && !results.length) {
+    const known = SYMBOLS.some((s) => s.symbol === opts.symbol);
+    results.push({ symbol: opts.symbol, status: "skipped", score: 0, note: known ? "aucune analyse lancée (actif non éligible)" : "actif inconnu" });
   }
   if (changed) await env.CACHE.delete("signals:latest"); // le flux public n'est invalidé que s'il a changé (économise les écritures KV)
   return results;
