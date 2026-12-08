@@ -104,13 +104,12 @@ tbody tr:hover td { background: rgba(21,101,255,.06); }
   @keyframes lx-glow { 50% { box-shadow: 0 20px 34px -10px rgba(21,101,255,.95), 0 0 0 1px rgba(255, 255, 255, .22) inset, 0 1px 0 rgba(255, 255, 255, .5) inset; } }
   .lx-pill::after { animation: lx-led 2.6s ease-in-out infinite; }
   @keyframes lx-led { 50% { opacity: .5; box-shadow: 0 0 6px 0 var(--lx-led), 0 0 14px 1px rgba(21,101,255, .4); } }
-  .lx-item[aria-current="page"] svg { animation: lx-icon-pop .8s var(--lx-ease) .4s backwards; }
   @keyframes lx-icon-pop { from { transform: translateY(8px) scale(.7) rotate(-8deg); opacity: 0; } }
   .lx-item:not([aria-current="page"]):hover svg { transform: translateY(-3px) scale(1.1); }
 
   /* Changement de page : fondu flouté (navigateurs compatibles) */
-  ::view-transition-old(root) { animation: lx-vt-out .22s ease both; }
-  ::view-transition-new(root) { animation: lx-vt-in .4s var(--lx-ease) both; }
+  ::view-transition-old(root) { animation: none; }
+  ::view-transition-new(root) { animation: lx-page-in .2s ease-out both; }
   @keyframes lx-vt-out { to { opacity: 0; transform: translateY(-6px) scale(.996); filter: blur(3px); } }
   @keyframes lx-vt-in { from { opacity: 0; transform: translateY(12px) scale(.996); filter: blur(5px); } }
   ::view-transition-group(lx-nav) { animation-duration: .45s; animation-timing-function: var(--lx-ease); }
@@ -165,8 +164,8 @@ tbody tr:hover td { background: rgba(21,101,255,.06); }
 
 /* Mobile : transition de page légère (le flou/déplacement du contenu saccade sur GPU mobile) */
 @media (max-width: 768px), (hover: none) and (pointer: coarse) {
-  ::view-transition-old(root) { animation: lx-vt-out-m .12s ease both !important; }
-  ::view-transition-new(root) { animation: lx-vt-in-m .2s ease both !important; }
+  ::view-transition-old(root) { animation: none !important; }
+  ::view-transition-new(root) { animation: lx-page-in .2s ease-out both !important; }
   @keyframes lx-vt-out-m { to { opacity: 0; } }
   @keyframes lx-vt-in-m { from { opacity: 0; } }
 }

@@ -31,10 +31,19 @@
   top: -22px; height: 56px; bottom: auto;
   left: var(--lx-pad);
   width: calc((100% - var(--lx-pad) * 2) / var(--lx-count));
-  transform: translateX(calc(var(--i) * 100%));
-  transition: transform .38s cubic-bezier(.25, .85, .3, 1);
+  transform: translate3d(calc(var(--i) * 100%), 0, 0);
+  transition: transform .45s cubic-bezier(.3, 1.15, .45, 1);
+  will-change: transform; backface-visibility: hidden;
   background: none; box-shadow: none; border-radius: 0; pointer-events: none;
 }
+/* Position initiale lue dans le HTML (aria-current) : le rond est au bon endroit dès la première image,
+   sans attendre le JavaScript (plus de clignotement sur le 1er onglet). Le JS prend ensuite le relais. */
+.lx-nav:has(> .lx-item:nth-of-type(2)[aria-current="page"]) { --i: 1; }
+.lx-nav:has(> .lx-item:nth-of-type(3)[aria-current="page"]) { --i: 2; }
+.lx-nav:has(> .lx-item:nth-of-type(4)[aria-current="page"]) { --i: 3; }
+.lx-nav:has(> .lx-item:nth-of-type(5)[aria-current="page"]) { --i: 4; }
+.lx-nav:has(> .lx-item:nth-of-type(6)[aria-current="page"]) { --i: 5; }
+.lx-nav:has(> .lx-item:nth-of-type(7)[aria-current="page"]) { --i: 6; }
 .lx-pill::before {
   content: ""; position: absolute; left: 50%; top: 0; width: 56px; height: 56px; margin-left: -28px;
   border-radius: 50%; background: var(--lx-circle);
@@ -54,7 +63,7 @@
 }
 .lx-item svg {
   width: 23px; height: 23px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
-  transition: transform .35s cubic-bezier(.3, 1.4, .5, 1), color .25s ease;
+  transition: transform .45s cubic-bezier(.3, 1.15, .45, 1), color .25s ease;
 }
 .lx-nav, .lx-item { overflow: visible !important; }
 .lx-item:hover { color: var(--ink); }
@@ -97,13 +106,12 @@ body { padding-bottom: calc(118px + env(safe-area-inset-bottom, 0px)) !important
 
 /* Transition fluide entre pages : le menu reste en place */
 @view-transition { navigation: auto; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: auto; }
 @media (prefers-reduced-motion: no-preference) {
   .lx-nav { view-transition-name: lx-nav; }
-  ::view-transition-old(root) { animation: lx-page-out .12s ease both; }
-  ::view-transition-new(root) { animation: lx-page-in .18s ease both; }
-  @keyframes lx-page-out { to { opacity: .72; } }
-  @keyframes lx-page-in { from { opacity: .82; } to { opacity: 1; } }
+  ::view-transition-old(root) { animation: none; }
+  ::view-transition-new(root) { animation: lx-page-in .2s ease-out both; }
+  @keyframes lx-page-in { from { opacity: 0; } to { opacity: 1; } }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
