@@ -377,3 +377,29 @@ nav .navlinks, nav .links, nav .actions, nav .burger, nav .wrap > a:not(.brand),
 /* Contenu sous la carte d'en-tête : plus de chevauchement */
 main { margin-top: 14px !important; }
 .hero-stat b, .stat b, .signal-box b, .metric-value, .stat-value { font-family: Inter, system-ui, sans-serif !important; }
+
+/* ================= Barre horizontale défilante (marquee) — style Spatrev ================= */
+.ticker.marquee {
+  display: block !important; flex-wrap: nowrap !important; justify-content: flex-start !important;
+  overflow: hidden; width: 100vw; max-width: 100vw; margin-left: calc(50% - 50vw) !important; margin-right: 0; margin-top: 36px;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%);
+  contain: layout paint; touch-action: pan-y;
+}
+.mq-track { display: flex; width: max-content; will-change: transform; animation: lx-marquee 26s linear infinite; backface-visibility: hidden; transform: translate3d(0, 0, 0); }
+.mq-set { display: flex; flex: none; gap: 10px; padding-right: 10px; }
+.ticker.marquee .mq-set span {
+  display: inline-flex; align-items: center; gap: 10px; flex: none; white-space: nowrap;
+  padding: 14px 22px !important; font-size: 1rem !important; font-weight: 650 !important; letter-spacing: -.01em;
+  background: var(--surface) !important; border: 1px solid var(--line) !important; border-radius: 999px; color: var(--ink) !important;
+  box-shadow: 0 6px 18px -14px rgba(15, 23, 42, .35);
+}
+.ticker.marquee .mq-set small { font-size: .78rem; font-weight: 600; color: var(--ink-soft); }
+.ticker.marquee:hover .mq-track, .ticker.marquee:active .mq-track, .ticker.marquee:focus-within .mq-track { animation-play-state: paused; }
+@keyframes lx-marquee { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .ticker.marquee { overflow-x: auto; -webkit-mask-image: none; mask-image: none; scroll-snap-type: x proximity; }
+  .mq-track { animation: none; }
+  .mq-set[aria-hidden="true"] { display: none; }
+  .ticker.marquee .mq-set span { scroll-snap-align: start; }
+}
