@@ -2,8 +2,8 @@
    Corps : Plus Jakarta Sans / Inter. Titres : Space Grotesk.
    Les tailles sont volontairement modérées et s'adaptent à chaque écran. */
 :root {
-  --lx-font-body: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --lx-font-heading: "Space Grotesk", "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  --lx-font-body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --lx-font-heading: "Space Grotesk", Inter, system-ui, sans-serif;
   --lx-font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   --lx-text-xs: clamp(0.70rem, 0.67rem + 0.10vw, 0.76rem);
   --lx-text-sm: clamp(0.78rem, 0.74rem + 0.12vw, 0.84rem);
@@ -61,3 +61,12 @@ body :where(.muted, .hint, .help-text, .subtitle, .caption) { line-height: 1.45;
   body { line-height: 1.5; letter-spacing: -0.01em; }
   body :where(th, .table th) { letter-spacing: 0; }
 }
+
+
+/* ===== v3 « Spatrev » : Inter partout, titres très gras et serrés ===== */
+:root { --lx-font-body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; --lx-font-heading: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+body :where(h1, h2, h3, h4, .brand, .display, .stat b, .plan .price, .signal-pair, .signal-conf b, .section-title, .page-title, .hero-title) {
+  font-family: Inter, system-ui, sans-serif !important; letter-spacing: -.04em; font-weight: 800; line-height: 1.08;
+}
+body :where(h3, h4, .card-title) { font-weight: 700; letter-spacing: -.03em; }
+body :where(.eyebrow, .ticker span, .signal-box b, .ring b, .live-panel b, .hub-kicker) { font-family: Inter, system-ui, sans-serif !important; }

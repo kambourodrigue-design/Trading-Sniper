@@ -22,8 +22,8 @@
   if (getComputedStyle(nav).position === "static") nav.style.position = "relative";
 
   /* ---------- Bouton soleil ---------- */
-  var SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="lx-sun-core" cx="12" cy="12" r="4.2"/>' +
-    '<g class="lx-sun-rays"><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g></svg>';
+  var SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="lx-moon" d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/>' +
+    '<g class="lx-sunicon"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g></svg>';
   var t = document.createElement("button");
   t.type = "button";
   t.className = "lx-theme";
