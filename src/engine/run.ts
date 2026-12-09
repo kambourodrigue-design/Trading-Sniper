@@ -14,6 +14,8 @@ import { notify, signalMessage, outcomeMessage } from "../lib/telegram";
 import { captureSetup, ensureLearningRecord, recordLearningOutcome } from "./learning";
 import { refreshAdaptiveLearning } from "./adaptive-learning";
 import { detectSetupConfirmations, confirmationsText } from "./confirmations";
+import { observeMarketRegime, regimeObservationText } from "./regime-observer";
+import { notifyRegimeChange } from "./regime-notifications";
 
 export interface RunResult { symbol: string; status: string; score: number; note: string }
 
@@ -135,6 +137,11 @@ async function analyzeOne(env: Env, s0: SymbolCfg, now: number, cal: { ok: boole
     return { symbol: s.symbol, status: "stale", score: 0, note };
   }
   const an = buildAnalysis(s.symbol, h1, h4, d1, now, m15);
+  // Observation indépendante : informative uniquement, sans effet sur Origin ou Shadow.
+  const observedRegime = observeMarketRegime(h1, h4, d1);
+  const regimeObservation = regimeObservationText(observedRegime);
+  // Notification Telegram indépendante : deux observations consécutives confirment le changement.
+  await notifyRegimeChange(env, s.symbol, observedRegime);
   // Règle : 1 seul trade par actif, suivi jusqu'à son résultat (SL / TP / stop suiveur / expiration) avant tout nouveau signal.
   const open = await env.DB.prepare("SELECT COUNT(*) n FROM signals WHERE symbol = ? AND outcome = 'open' AND user_id IS NULL").bind(s.symbol).first<{ n: number }>();
   const inter = await getIntermarket(env, s, now);
@@ -217,7 +224,7 @@ async function analyzeOne(env: Env, s0: SymbolCfg, now: number, cal: { ok: boole
   // Le second avis IA facultatif du chemin hybride ci-dessus reste intégré à Origin.
 
   await env.DB.prepare("INSERT INTO analysis_log (symbol, ts, status, dir, score, gates, ai, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(s.symbol, Math.floor(now / 1000), status, best.dir, best.score, JSON.stringify(best.gates), aiLog ? JSON.stringify(aiLog) : null, `${note} · données : ${bundle.source} · ${dxyText}`.slice(0, 900)).run();
+    .bind(s.symbol, Math.floor(now / 1000), status, best.dir, best.score, JSON.stringify(best.gates), aiLog ? JSON.stringify(aiLog) : null, `${note} · ${regimeObservation} · données : ${bundle.source} · ${dxyText}`.slice(0, 900)).run();
   await env.DB.prepare("INSERT INTO analysis_state (symbol, last_hour) VALUES (?, ?) ON CONFLICT(symbol) DO UPDATE SET last_hour = excluded.last_hour")
     .bind(s.symbol, Math.floor(now / HOUR)).run();
   return { symbol: s.symbol, status, score: best.score, note };
