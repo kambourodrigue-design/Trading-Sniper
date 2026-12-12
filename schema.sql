@@ -188,3 +188,15 @@ CREATE TABLE IF NOT EXISTS origin_adaptive_insights (
   updated_at INTEGER NOT NULL,
   UNIQUE(symbol,strategy)
 );
+
+
+-- Stratégie autonome FVG HTF Swing : stockage et suivi indépendants d'Origin/Shadow.
+CREATE TABLE IF NOT EXISTS fvg_signals (
+  id TEXT PRIMARY KEY, symbol TEXT NOT NULL, direction TEXT NOT NULL,
+  entry REAL NOT NULL, stop_loss REAL NOT NULL, tp1 REAL NOT NULL, tp2 REAL NOT NULL, tp3 REAL NOT NULL,
+  confidence INTEGER, strategy TEXT NOT NULL DEFAULT 'FVG HTF Swing', timeframe TEXT NOT NULL, score INTEGER, reasoning TEXT,
+  outcome TEXT NOT NULL DEFAULT 'open', tp_reached INTEGER NOT NULL DEFAULT 0, progress_at INTEGER, closed_at INTEGER, created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_fvg_public ON fvg_signals(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_fvg_open ON fvg_signals(outcome,symbol);
+CREATE UNIQUE INDEX IF NOT EXISTS uniq_fvg_open_symbol ON fvg_signals(symbol) WHERE outcome = 'open';
