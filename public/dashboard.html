@@ -337,6 +337,11 @@ main.wrap{min-width:0}
       <div id="signals-list" style="margin-top:14px"></div>
     </section>
 
+    <section class="card trade-panel" id="panel-fvg-swing" aria-label="Signaux FVG HTF Swing" style="margin-top:14px">
+      <div class="row"><div><h2 style="margin:0">Signaux FVG HTF Swing</h2><p class="history-meta">Stratégie indépendante · Weekly / Daily / H4 · suivi virtuel</p></div><button class="btn btn-ghost" id="refresh-fvg" type="button" style="padding:7px 12px;font-size:.78rem">Actualiser</button></div>
+      <div id="fvg-signals-list" style="margin-top:14px"><div class="empty">Chargement des signaux FVG…</div></div>
+    </section>
+
     <section class="card trade-panel" id="panel-trade-history" role="tabpanel" aria-labelledby="tab-trade-history" hidden>
       <div class="row"><div><h2 style="margin:0">Historique des trades</h2><p class="history-meta">Trades clôturés et résultats enregistrés par le suivi Lucide</p></div><button class="btn btn-ghost" id="refresh-history" type="button" style="padding:7px 12px;font-size:.78rem">Actualiser</button></div>
       <div id="trade-history-content" class="empty"><span class="spin"></span> Chargement de l'historique…</div>
@@ -443,6 +448,7 @@ main.wrap{min-width:0}
       $("#logout-btn").classList.remove("hidden");
       $("#logout-btn").onclick = () => { localStorage.removeItem("lucide_token"); localStorage.removeItem("lucide_email"); token = null; renderAccountState(); };
       loadSignals();
+      loadFvgSignals();
       loadHistory();
       loadMe();
     } else {
@@ -528,6 +534,25 @@ main.wrap{min-width:0}
     }
   }
   $("#refresh-signals").addEventListener("click", function () { loadSignals(); });
+
+  async function loadFvgSignals() {
+    const target = $("#fvg-signals-list");
+    try {
+      const res = await fetch(API_BASE + "/api/fvg-signals/latest", { headers: { Authorization: "Bearer " + token } });
+      const data = await readApiResponse(res);
+      const rows = Array.isArray(data.signals) ? data.signals : [];
+      if (!rows.length) { target.innerHTML = '<div class="empty">Aucun signal FVG confirmé pour le moment. La stratégie attend le retour dans une zone et une confirmation clôturée.</div>'; return; }
+      target.innerHTML = rows.map(s => {
+        const when = new Date(s.created_at * 1000).toLocaleString("fr-FR");
+        const result = ({open:"EN COURS",sl:"STOP LOSS",tp1:"TP1 ATTEINT",tp2:"TP2 ATTEINT",tp3:"TP3 ATTEINT",expired:"EXPIRÉ"})[s.outcome] || s.outcome;
+        return '<div class="signal"><div class="top"><span>' + esc(s.symbol) + ' · ' + esc(when) + '</span><span>Score ' + esc(s.score) + '/100</span></div>' +
+          '<div class="pair">' + esc(s.direction) + ' · FVG ' + esc(s.timeframe) + ' <span style="font-size:.7rem;font-weight:600;background:rgba(255,255,255,.2);padding:3px 9px;border-radius:99px;margin-left:6px">' + esc(result) + '</span></div>' +
+          '<div class="levels"><span>Entrée : <b>' + esc(s.entry) + '</b></span><span>SL : <b>' + esc(s.stop_loss) + '</b></span><span>TP1 : <b>' + esc(s.tp1) + '</b></span><span>TP2 : <b>' + esc(s.tp2) + '</b></span><span>TP3 : <b>' + esc(s.tp3) + '</b></span></div>' +
+          (s.reasoning ? '<div class="why">' + esc(s.reasoning) + '</div>' : '') + '<div class="why">Suivi virtuel séparé d’Origin et Shadow.</div></div>';
+      }).join("");
+    } catch (e) { target.innerHTML = '<div class="empty">Signaux FVG momentanément indisponibles : ' + esc(e.message || "erreur") + '</div>'; }
+  }
+  $("#refresh-fvg").addEventListener("click", loadFvgSignals);
 
   // Historique des trades terminés : endpoint dédié, indépendant du flux des signaux ouverts.
   const HISTORY_OUT = { sl: "STOP LOSS", tp1: "TP1 ATTEINT", tp2: "TP2 ATTEINT", tp3: "TP3 ATTEINT", expired: "EXPIRÉ", closed: "CLÔTURÉ" };
