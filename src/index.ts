@@ -92,6 +92,20 @@ export default {
       return json(applyAccess(JSON.parse(raw) as SignalRow[], plan));
     }
 
+    // --- Signaux FVG HTF Swing : flux autonome, séparé d'Origin et Shadow ---
+    if (pathname === "/api/fvg-signals/latest" && req.method === "GET") {
+      const user = await getUser(env.DB, bearerToken(req));
+      if (!user) return err("Authentification requise.", 401);
+      const plan = isAdminEmail(env, user.email) ? "elite" : (await getActivePlan(env.DB, user.id))?.plan ?? null;
+      const rows = await env.DB.prepare("SELECT id,symbol,direction,entry,stop_loss,tp1,tp2,tp3,confidence,strategy,timeframe,score,reasoning,outcome,tp_reached,created_at,closed_at FROM fvg_signals ORDER BY created_at DESC LIMIT 50").all<SignalRow>();
+      return json({ strategy: "FVG HTF Swing", independent: true, signals: applyAccess(rows.results, plan), updated_at: Math.floor(Date.now()/1000) });
+    }
+    if (pathname === "/api/fvg-signals/stats" && req.method === "GET") {
+      const rows = await env.DB.prepare("SELECT outcome,COUNT(*) AS n FROM fvg_signals GROUP BY outcome").all<{outcome:string;n:number}>();
+      const counts: Record<string,number> = {}; for (const r of rows.results) counts[r.outcome]=r.n;
+      return json({ strategy:"FVG HTF Swing", total:rows.results.reduce((a,r)=>a+r.n,0), by_outcome:counts });
+    }
+
     // --- Scanner IA : dernier signal publié par marché, directement issu du moteur existant ---
     if (pathname === "/api/scanner" && req.method === "GET") {
       const rows = await env.DB.prepare(
