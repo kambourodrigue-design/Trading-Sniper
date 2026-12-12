@@ -16,6 +16,7 @@ import { refreshAdaptiveLearning } from "./adaptive-learning";
 import { detectSetupConfirmations, confirmationsText } from "./confirmations";
 import { observeMarketRegime, regimeObservationText } from "./regime-observer";
 import { notifyRegimeChange } from "./regime-notifications";
+import { validateEntryMaturity } from "./entry-validation";
 
 export interface RunResult { symbol: string; status: string; score: number; note: string }
 
@@ -161,15 +162,22 @@ async function analyzeOne(env: Env, s0: SymbolCfg, now: number, cal: { ok: boole
   // Module descriptif indépendant : ne touche jamais aux évaluations/gates Origin.
   const setupConfirmations = detectSetupConfirmations(an, best.dir);
   const confirmationsObservation = confirmationsText(setupConfirmations);
+  // Couche indépendante avant publication : ne modifie ni evaluate()/Origin ni Shadow.
+  const entryValidation = validateEntryMaturity(
+    m15, best.dir, observedRegime,
+    an.m15.structure.event ? { dir: an.m15.structure.event.dir, barsAgo: an.m15.structure.event.barsAgo } : null,
+    an.m15.displacement ? { dir: an.m15.displacement.dir, barsAgo: an.m15.displacement.barsAgo } : null,
+  );
   let status = "rejected", note = best.gates.filter((g) => !g.ok).map((g) => g.name).join(", ") || "—";
+  if (best.passed && !entryValidation.allowed) note = `validation anti-faux-mouvement : ${entryValidation.reason}`;
   let aiLog: Record<string, unknown> | null = null;
 
   // Chemin 1 : setup détecté par les règles, validé par les IA
-  if (best.passed) {
+  if (best.passed && entryValidation.allowed) {
     if (env.AUTONOMOUS_ONLY === "true" || env.HYBRID_GPT === "true" || configuredAIs(env).length === 0) {
       // Mode autonome ou hybride : les règles gardent la main ; l’IA configurée ne fournit qu’un second avis facultatif.
       try {
-        let reasoning = `${best.reasons.join(" · ")}\n${confirmationsObservation}\n${dxyText}\nFondamental : ${fundamental.detail}\nIntermarchés : ${inter.text}\nPublication par moteur autonome ; le second avis IA est complémentaire et ne bloque jamais le signal.`;
+        let reasoning = `${best.reasons.join(" · ")}\nVALIDATION INDÉPENDANTE : ${entryValidation.reason} (${entryValidation.path})\n${entryValidation.diagnostics.join(" ; ")}\n${confirmationsObservation}\n${dxyText}\nFondamental : ${fundamental.detail}\nIntermarchés : ${inter.text}\nPublication par moteur autonome ; le second avis IA est complémentaire et ne bloque jamais le signal.`;
         let hybridVerdict: Awaited<ReturnType<typeof askSecondOpinion>>["verdict"] = null;
         let hybridError: string | null = null;
         if (env.HYBRID_GPT === "true" && (env.OPENAI_API_KEY || env.DEEPSEEK_API_KEY)) {
@@ -207,11 +215,11 @@ async function analyzeOne(env: Env, s0: SymbolCfg, now: number, cal: { ok: boole
             `INSERT INTO signals (id, symbol, direction, entry, stop_loss, tp1, tp2, tp3, confidence, strategy, rr_ratio, source, user_id, status, timeframe, score, reasoning, ai_votes, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'auto', NULL, 'published', 'H1', ?, ?, ?, ?)`
           ).bind(signalId, s.symbol, best.dir, best.entry, best.sl, best.tps[0], best.tps[1], best.tps[2], conf, best.tags.join(" + "), best.rr,
-            best.score, `${best.reasons.join(" · ")}\n${confirmationsObservation}\n${dxyText}\nIA : ${top.reasoning}${verdicts.length === 1 ? SOLO : ""}`,
+            best.score, `${best.reasons.join(" · ")}\nVALIDATION INDÉPENDANTE : ${entryValidation.reason} (${entryValidation.path})\n${entryValidation.diagnostics.join(" ; ")}\n${confirmationsObservation}\n${dxyText}\nIA : ${top.reasoning}${verdicts.length === 1 ? SOLO : ""}`,
             JSON.stringify(cons.agree.map((v) => ({ provider: v.provider.split(":")[0], decision: v.decision, confidence: v.confidence, reasoning: v.reasoning.slice(0, 400) }))), Math.floor(now / 1000)).run();
           await captureSetup(env, signalId, "auto", best.tags.join(" + "), best.score, conf, best, an, Math.floor(now / 1000)).catch(async e => { console.error("learning capture", e); await ensureLearningRecord(env, signalId).catch(recovery => console.error("learning fallback", recovery)); });
           status = "published"; note = cons.reason;
-          await notify(env, await signalMessage(env, { votes: cons.agree.map((v) => ({ provider: v.provider.split(":")[0], confidence: v.confidence, reasoning: v.reasoning })), symbol: s.symbol, direction: best.dir, entry: best.entry, stop_loss: best.sl, tp1: best.tps[0], tp2: best.tps[1], tp3: best.tps[2], confidence: conf, rr_ratio: best.rr, strategy: best.tags.join(" + "), reasoning: `${best.reasons.join(" · ")}\n${confirmationsObservation}\n${dxyText}\nIA : ${top.reasoning}`, dxy: dxyFinal, source: "auto" }));
+          await notify(env, await signalMessage(env, { votes: cons.agree.map((v) => ({ provider: v.provider.split(":")[0], confidence: v.confidence, reasoning: v.reasoning })), symbol: s.symbol, direction: best.dir, entry: best.entry, stop_loss: best.sl, tp1: best.tps[0], tp2: best.tps[1], tp3: best.tps[2], confidence: conf, rr_ratio: best.rr, strategy: best.tags.join(" + "), reasoning: `${best.reasons.join(" · ")}\nVALIDATION INDÉPENDANTE : ${entryValidation.reason} (${entryValidation.path})\n${entryValidation.diagnostics.join(" ; ")}\n${confirmationsObservation}\n${dxyText}\nIA : ${top.reasoning}`, dxy: dxyFinal, source: "auto" }));
         } catch (e) {
           if (!isUnique(e)) throw e;
           status = "rejected"; note = "un trade est déjà ouvert sur cet actif";
@@ -224,7 +232,7 @@ async function analyzeOne(env: Env, s0: SymbolCfg, now: number, cal: { ok: boole
   // Le second avis IA facultatif du chemin hybride ci-dessus reste intégré à Origin.
 
   await env.DB.prepare("INSERT INTO analysis_log (symbol, ts, status, dir, score, gates, ai, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(s.symbol, Math.floor(now / 1000), status, best.dir, best.score, JSON.stringify(best.gates), aiLog ? JSON.stringify(aiLog) : null, `${note} · ${regimeObservation} · données : ${bundle.source} · ${dxyText}`.slice(0, 900)).run();
+    .bind(s.symbol, Math.floor(now / 1000), status, best.dir, best.score, JSON.stringify([...best.gates, { name: "validation anti-faux-mouvement", ok: entryValidation.allowed, detail: entryValidation.reason }]), aiLog ? JSON.stringify(aiLog) : null, `${note} · validation : ${entryValidation.reason} · voie : ${entryValidation.path} · ${regimeObservation} · données : ${bundle.source} · ${dxyText}`.slice(0, 900)).run();
   await env.DB.prepare("INSERT INTO analysis_state (symbol, last_hour) VALUES (?, ?) ON CONFLICT(symbol) DO UPDATE SET last_hour = excluded.last_hour")
     .bind(s.symbol, Math.floor(now / HOUR)).run();
   return { symbol: s.symbol, status, score: best.score, note };

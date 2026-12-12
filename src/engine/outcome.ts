@@ -8,7 +8,7 @@ export interface Sig { id: string; symbol: string; direction: string; entry: num
 //   at         = début de la bougie qui a clos le trade (backtest) ;
 //   progressAt = début de la bougie du dernier palier atteint (à stocker : le prochain passage repart APRÈS cette bougie,
 //                sinon un repli vers l'entrée survenu avant TP1 déclencherait à tort le stop suiveur).
-export function evaluateOutcome(s: Sig, c15: Candle[], now: number, candleMs = 900_000): { tp: number; outcome: string; at?: number; progressAt?: number; exitReason?: "initial_sl" | "trailing_sl" | "expired" | "tp3" } {
+export function evaluateOutcome(s: Sig, c15: Candle[], now: number, candleMs = 900_000, expiryHours = CFG.expiryHours): { tp: number; outcome: string; at?: number; progressAt?: number; exitReason?: "initial_sl" | "trailing_sl" | "expired" | "tp3" } {
   const buy = s.direction === "BUY", lv = [s.tp1, s.tp2, s.tp3];
   let tp = s.tp_reached;
   // Après TP1 le SL passe à l'entrée, après TP2 il passe à TP1. Si TP3=null, le trade reste suivi jusqu'au stop suiveur ou à expiration.
@@ -27,6 +27,6 @@ export function evaluateOutcome(s: Sig, c15: Candle[], now: number, candleMs = 9
       sl = tp === 1 ? s.entry : (lv[tp - 2] as number);
     }
   }
-  if (now - s.created_at * 1000 > CFG.expiryHours * 3_600_000) return { tp, outcome: tp === 0 ? "expired" : `tp${tp}`, progressAt, exitReason: "expired" };
+  if (now - s.created_at * 1000 > expiryHours * 3_600_000) return { tp, outcome: tp === 0 ? "expired" : `tp${tp}`, progressAt, exitReason: "expired" };
   return { tp, outcome: "open", progressAt };
 }
