@@ -418,6 +418,17 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
     return json({ok:true,active_engine:"origin",message:"Moteur d'origine défini comme moteur actif."});
   }
 
+  // --- Historique détaillé des analyses rejetées (lecture seule, sans effet sur Origin/Shadow) ---
+  if (pathname === "/api/admin/rejections" && m === "GET") {
+    const rows = await env.DB.prepare(
+      "SELECT id, symbol, ts, status, dir, score, gates, note FROM analysis_log WHERE status IN ('rejected','ai_rejected','stale','error') ORDER BY ts DESC, id DESC LIMIT 200"
+    ).all<{ gates: string | null }>();
+    return json(rows.results.map((r) => ({
+      ...r,
+      gates: r.gates ? JSON.parse(r.gates) : [],
+    })));
+  }
+
   // --- Journal d'analyse : pourquoi un signal a (ou n'a pas) été émis ---
   if (pathname === "/api/admin/analysis" && m === "GET") {
     const rows = await env.DB.prepare(
