@@ -167,6 +167,7 @@ async function analyzeOne(env: Env, s0: SymbolCfg, now: number, cal: { ok: boole
     m15, best.dir, observedRegime,
     an.m15.structure.event ? { dir: an.m15.structure.event.dir, barsAgo: an.m15.structure.event.barsAgo } : null,
     an.m15.displacement ? { dir: an.m15.displacement.dir, barsAgo: an.m15.displacement.barsAgo } : null,
+    now,
   );
   let status = "rejected", note = best.gates.filter((g) => !g.ok).map((g) => g.name).join(", ") || "—";
   if (best.passed && !entryValidation.allowed) note = `validation anti-faux-mouvement : ${entryValidation.reason}`;
