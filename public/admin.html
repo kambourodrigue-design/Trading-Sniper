@@ -260,7 +260,7 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))!important}
       <div class="tab" data-t="assets">Actifs</div>
     </div>
 
-    <section id="ov"><div class="stats" id="stats"></div><div class="card" style="margin-top:16px"><h2>Dernières analyses du moteur</h2><div id="alist"></div></div></section>
+    <section id="ov"><div class="stats" id="stats"></div><div class="card" style="margin-top:16px"><h2>Dernières analyses du moteur</h2><div id="alist"></div></div><div class="card" style="margin-top:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>Historique des signaux rejetés</h2><button class="btn ghost sm" id="rejections-refresh" type="button">Actualiser</button></div><p style="color:var(--soft);font-size:.82rem">Jusqu’à 200 analyses récentes. Le détail indique les conditions Origin non satisfaites et, séparément, la validation anti-faux-mouvements.</p><div id="rejections-list"><p class="empty">Chargement…</p></div></div></section>
 
     <section id="assets" class="hidden"><div class="card"><h2>Activation / désactivation des actifs</h2><p style="color:var(--soft);font-size:.85rem">Désactiver un actif bloque uniquement les nouvelles analyses et les nouveaux signaux. Le suivi des trades déjà ouverts continue. USTECH est désactivé par défaut pour les tests ; tu peux l’activer ici lorsque tu es prêt.</p><div id="asset-controls"><p class="empty">Chargement des actifs…</p></div></div></section>
 
@@ -531,7 +531,25 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))!important}
     finally { button.disabled = false; button.textContent = "Lancer le backtest"; }
   };
 
+  async function loadRejections() {
+    const target = $("#rejections-list");
+    try {
+      const rows = await api("/api/admin/rejections");
+      const statusLabel = { rejected: "Rejeté par les règles", ai_rejected: "Consensus IA refusé", stale: "Données obsolètes", error: "Erreur d’analyse" };
+      target.innerHTML = rows.length ? '<div style="overflow:auto"><table><thead><tr><th>Date / heure</th><th>Actif</th><th>Sens</th><th>Score</th><th>Statut</th><th>Motif détaillé</th></tr></thead><tbody>' + rows.map(x => {
+        const validation = (x.gates || []).find(g => String(g.name || "").toLowerCase().includes("anti-faux"));
+        const failed = (x.gates || []).filter(g => !g.ok && g !== validation).map(g => (g.name || "Condition") + ' : ' + (g.detail || "non satisfaite"));
+        const reasons = failed.length ? failed : [];
+        if (validation && !validation.ok) reasons.push("Validation anti-faux-mouvement : " + (validation.detail || "non satisfaite"));
+        if (!reasons.length) reasons.push(x.note || "Motif non renseigné dans ce journal historique");
+        return '<tr><td>' + esc(fmtDT(x.ts)) + '</td><td><b>' + esc(x.symbol) + '</b></td><td>' + esc(x.dir || "—") + '</td><td>' + esc(x.score == null ? "—" : x.score) + '</td><td>' + esc(statusLabel[x.status] || x.status) + '</td><td>' + reasons.map(esc).join('<br>') + (x.note ? '<small style="display:block;color:var(--soft);margin-top:5px">' + esc(x.note) + '</small>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : '<p class="empty">Aucun rejet enregistré sur la période conservée. Les journaux sont conservés pendant 7 jours.</p>';
+    } catch (e) { target.innerHTML = '<p class="empty">Impossible de charger les rejets : ' + esc(e.message) + '</p>'; }
+  }
+  $("#rejections-refresh").addEventListener("click", loadRejections);
+
   async function loadAnalysis() {
+    loadRejections();
     try {
       const a = await api("/api/admin/analysis");
       const ST = { rejected: "Rejeté (règles)", published: "Signal publié", ai_rejected: "Rejeté par les IA", ai_signal: "Signal IA indépendant", stale: "Données obsolètes", no_ai: "Aucune IA configurée", error: "Erreur" };
