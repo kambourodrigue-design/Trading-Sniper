@@ -57,7 +57,7 @@ function reasoningHighlights(reasoning?: string | null): Array<{ label: string; 
     .filter(line => line.trim() && !/^DXY OBSERVATION/i.test(line.trim()) && !/^CONFIRMATIONS OBSERVATION/i.test(line.trim()))
     .flatMap(line => line.split(/\s+·\s+/))
     .map(x => x.trim())
-    .filter(x => x && !/^publication par moteur/i.test(x) && !/^avis IA indisponible/i.test(x));
+    .filter(x => x && !/^publication par moteur/i.test(x) && !/^avis IA indisponible/i.test(x) && !/^confirmation bougie M15/i.test(x));
   const out: Array<{ label: string; text: string }> = [];
   const seen = new Set<string>();
   for (const item of items) {
@@ -96,6 +96,24 @@ export async function signalMessage(env: Env, s: SigInfo): Promise<string> {
       const result = formatMove(s.symbol, s.direction, s.entry, level, rates);
       lines.push(`${label === "SL" ? "🔻" : "🔹"} ${label} : ${result}`);
     }
+  }
+  // La bougie de confirmation est une condition obligatoire de la validation indépendante.
+  // On l'affiche séparément pour ne pas la confondre avec les confirmations descriptives A+/A/B/C.
+  const candleConfirmation = String(s.reasoning ?? "").split("\n")
+    .flatMap(line => line.split(/\s+;\s+/))
+    .find(item => /^Confirmation bougie M15\s*:/i.test(item.trim()));
+  if (candleConfirmation) {
+    const rawPattern = candleConfirmation.split(":").slice(1).join(":").trim().toUpperCase();
+    const patternLabels: Record<string, string> = {
+      BULLISH_PIN_BAR: "Pin Bar haussière",
+      BEARISH_PIN_BAR: "Pin Bar baissière",
+      BULLISH_ENGULFING: "Englobante haussière",
+      BEARISH_ENGULFING: "Englobante baissière",
+    };
+    const patternLabel = patternLabels[rawPattern] ?? rawPattern;
+    lines.push("", "🕯️ <b>CONFIRMATION DE LA BOUGIE — M15</b>",
+      `✅ <b>${esc(patternLabel)}</b> détectée sur une bougie clôturée.`,
+      "🔒 Confirmation obligatoire validée avant publication du signal.");
   }
   const confirmationLine = String(s.reasoning ?? "").split("\n").find(line => /^CONFIRMATIONS OBSERVATION/i.test(line.trim()));
   if (confirmationLine) {
