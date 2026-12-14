@@ -5,6 +5,8 @@ import { SYMBOLS, PROFILES, CFG } from "./engine/config";
 import type { Src } from "./engine/config";
 import { buildAnalysis, evaluate } from "./engine/analyze";
 import { adaptiveProfile } from "./engine/run";
+import { observeMarketRegime } from "./engine/regime-observer";
+import { validateEntryMaturity } from "./engine/entry-validation";
 import { isMarketOpen } from "./engine/sessions";
 import { evaluateOutcome, Sig } from "./engine/outcome";
 import { summarize, summarizeCounts } from "./engine/metrics";
@@ -178,6 +180,23 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
     const rows = await env.DB.prepare("SELECT timeframe, MIN(month) AS first_month, MAX(month) AS last_month, SUM(count) AS bars FROM backtest_candles WHERE symbol = ? GROUP BY timeframe ORDER BY timeframe").bind(symbol).all<{timeframe:string;first_month:string;last_month:string;bars:number}>();
     return json({ symbol, history: rows.results });
   }
+  if (pathname === "/api/admin/backtest/replay-data" && m === "GET") {
+    const u = new URL(req.url);
+    const symbol = String(u.searchParams.get("symbol") ?? "XAU/USD").toUpperCase();
+    const timeframe = String(u.searchParams.get("timeframe") ?? "1H").toUpperCase();
+    const from = Number(u.searchParams.get("from") ?? 0);
+    const to = Number(u.searchParams.get("to") ?? Date.now());
+    if (!SYMBOLS.some(x => x.symbol === symbol)) return err("Marché non reconnu.");
+    if (!["M15", "1H", "4H", "1D"].includes(timeframe)) return err("Timeframe accepté : M15, 1H, 4H ou 1D.");
+    if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to <= from) return err("Période historique invalide.");
+    const firstMonth = new Date(from).toISOString().slice(0, 7);
+    const lastMonth = new Date(to).toISOString().slice(0, 7);
+    const rows = await env.DB.prepare("SELECT bars FROM backtest_candles WHERE symbol = ? AND timeframe = ? AND month >= ? AND month <= ? ORDER BY month").bind(symbol, timeframe, firstMonth, lastMonth).all<{bars:string}>();
+    const bars = rows.results.flatMap(row => JSON.parse(row.bars) as Candle[]).filter(c => c.t >= from && c.t <= to).sort((a,b) => a.t-b.t);
+    if (!bars.length) return err("Aucune bougie importée sur cette période et cette unité de temps. Vérifie l'import CSV dans Admin > Backtest.", 404);
+    if (bars.length > 6000) return err(`La période contient ${bars.length} bougies. Réduis la période à 6 000 bougies maximum pour le replay.`, 413);
+    return json({ symbol, timeframe, bars, count: bars.length, from: bars[0].t, to: bars[bars.length-1].t, source: "D1 importé" });
+  }
   if (pathname === "/api/admin/backtest/data" && m === "POST") {
     const b = await req.json<{symbol?:string;timeframe?:string;bars?:Array<{t:number;o:number;h:number;l:number;c:number}>}>();
     const symbol = String(b.symbol ?? "").toUpperCase(), timeframe = String(b.timeframe ?? "").toUpperCase();
@@ -201,7 +220,7 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
 
   // --- Backtest historique admin : un actif par requête pour limiter le temps CPU Worker ---
   if (pathname === "/api/admin/backtest" && m === "POST") {
-    type BtRequest = { symbol?: string; profile?: string; days?: number; costAtr?: number; mode?: string; cursor?: number; state?: { seq?: Array<{ t: number; outcome: string; costR: number }>; busyUntil?: number; decisions?: number; setups?: number; firstEval?: number; lastEval?: number; newsBlocked?: number; macroRejected?: number }; events?: Array<{ title?: string; country?: string; t?: number | string; impact?: string; forecast?: string; actual?: string; previous?: string; confidence?: string }> };
+    type BtRequest = { symbol?: string; profile?: string; days?: number; startAt?: number; endAt?: number; costAtr?: number; mode?: string; cursor?: number; state?: { seq?: Array<{ t: number; outcome: string; costR: number; exitAt?: number; direction?: string; entry?: number; sl?: number; tp1?: number; tp2?: number; tp3?: number; score?: number; reasons?: string[] }>; rejectionEvents?: Array<{t:number;direction:string;score:number;reason:string}>; busyUntil?: number; decisions?: number; setups?: number; firstEval?: number; lastEval?: number; newsBlocked?: number; macroRejected?: number; originRejected?: number; maturityRejected?: number; rejectionReasons?: Record<string, number> }; events?: Array<{ title?: string; country?: string; t?: number | string; impact?: string; forecast?: string; actual?: string; previous?: string; confidence?: string }> };
     const b = await req.json<BtRequest>().catch(() => ({} as BtRequest));
     const cfg = SYMBOLS.find((x) => x.symbol === String(b.symbol ?? "XAU/USD").toUpperCase());
     const profileName = String(b.profile ?? "adaptive");
@@ -224,12 +243,16 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
     let h1: Candle[] = [], h4: Candle[] = [], d1: Candle[] = [], source = "";
     // La période doit être ancrée sur la dernière bougie H1 clôturée disponible,
     // pas sur Date.now(). Les imports historiques peuvent s'arrêter avant aujourd'hui.
-    let from = nowMs - days * D;
+    const requestedStart = Number.isFinite(Number(b.startAt)) && Number(b.startAt) > 0 ? Number(b.startAt) : null;
+    const requestedEnd = Number.isFinite(Number(b.endAt)) && Number(b.endAt) > 0 ? Number(b.endAt) : null;
+    let from = requestedStart ?? (nowMs - days * D);
     const fetcher = async (src: Src, iv: "1h" | "4h" | "1d", start: number) => src.p === "biquote" ? biquoteCandles(src, iv, start, nowMs) : yahooCandles(src, iv, start, nowMs);
     // Charger la période demandée + marge D1 pour le warm-up (205 bougies).
     // La marge évite de charger systématiquement 2 ans pour un test de 30 jours.
     const historyDays = Math.min(1000, days + 220);
-    const stored = await env.DB.prepare("SELECT timeframe, bars FROM backtest_candles WHERE symbol = ? AND timeframe IN ('1H','4H','1D') AND month >= ? ORDER BY month").bind(cfg.symbol, new Date(nowMs - historyDays * D).toISOString().slice(0,7)).all<{timeframe:string;bars:string}>();
+    const historyFromMonth = new Date((requestedStart ?? (nowMs - historyDays * D)) - 220 * D).toISOString().slice(0,7);
+    const historyToMonth = new Date(requestedEnd ?? nowMs).toISOString().slice(0,7);
+    const stored = await env.DB.prepare("SELECT timeframe, bars FROM backtest_candles WHERE symbol = ? AND timeframe IN ('1H','4H','1D') AND month >= ? AND month <= ? ORDER BY month").bind(cfg.symbol, historyFromMonth, historyToMonth).all<{timeframe:string;bars:string}>();
     // Les lots D1 sont déjà triés par mois et les bougies par timestamp à l'import.
     // Les concaténer dans l'ordre évite un tri CPU coûteux sur des milliers de bougies.
     const unpack = (tf:string) => stored.results.filter(x=>x.timeframe===tf).flatMap(x=>JSON.parse(x.bars) as Candle[]);
@@ -251,8 +274,10 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
     // même si l'import s'arrête plusieurs jours avant aujourd'hui.
     const lastClosedH1 = [...h1].reverse().find(x => Number.isFinite(x.t) && x.t + H <= nowMs);
     if (!lastClosedH1) return err("Aucune bougie H1 clôturée n'est disponible pour ce marché.", 422);
-    const effectiveEnd = lastClosedH1.t + H;
-    from = effectiveEnd - days * D;
+    const effectiveEnd = Math.min(lastClosedH1.t + H, requestedEnd ?? (lastClosedH1.t + H));
+    if (effectiveEnd <= (requestedStart ?? 0)) return err("La période demandée ne contient aucune bougie H1 clôturée.", 422);
+    from = requestedStart ?? (effectiveEnd - days * D);
+    h1 = h1.filter(x => x.t + H <= effectiveEnd);
 
     if (source === "D1 importé") {
       const minSpan = (days - 3) * D;
@@ -263,11 +288,13 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
     const m15Meta = await env.DB.prepare("SELECT MIN(month) AS first_month, MAX(month) AS last_month, SUM(count) AS bars FROM backtest_candles WHERE symbol = ? AND timeframe = 'M15'").bind(cfg.symbol).first<{first_month:string|null;last_month:string|null;bars:number|null}>();
     if (!m15Meta || !m15Meta.first_month || !m15Meta.last_month || Number(m15Meta.bars ?? 0) < days * 50) return err(`Historique M15 manquant ou insuffisant. Importe les bougies M15 couvrant toute la période demandée (${days} jours), puis relance le backtest.`, 422);
     const targetStartMonth = new Date(Math.max(from, h1[104].t + H) - 3 * D).toISOString().slice(0,7);
-    const targetEndMonth = new Date(h1[h1.length-1].t).toISOString().slice(0,7);
+    const targetEndMonth = new Date(Math.min(h1[h1.length-1].t, effectiveEnd)).toISOString().slice(0,7);
     if (m15Meta.first_month > targetStartMonth || m15Meta.last_month < targetEndMonth) return err(`Historique M15 incomplet (${m15Meta.first_month} → ${m15Meta.last_month}). Il doit couvrir la période H1 du backtest (${targetStartMonth} → ${targetEndMonth}), avec marge de chauffe.`, 422);
     const saved = b.state && typeof b.state === "object" ? b.state : {};
-    const seq: Array<{ t: number; outcome: string; costR: number }> = Array.isArray(saved.seq) ? saved.seq : [];
-    let busyUntil = Number(saved.busyUntil ?? 0), decisions = Number(saved.decisions ?? 0), setups = Number(saved.setups ?? 0), firstEval = Number(saved.firstEval ?? 0), lastEval = Number(saved.lastEval ?? 0), newsBlocked = Number(saved.newsBlocked ?? 0), macroRejected = Number(saved.macroRejected ?? 0);
+    const seq: Array<{ t: number; outcome: string; costR: number; exitAt?: number; direction?: string; entry?: number; sl?: number; tp1?: number; tp2?: number; tp3?: number; score?: number; reasons?: string[] }> = Array.isArray(saved.seq) ? saved.seq : [];
+    let busyUntil = Number(saved.busyUntil ?? 0), decisions = Number(saved.decisions ?? 0), setups = Number(saved.setups ?? 0), firstEval = Number(saved.firstEval ?? 0), lastEval = Number(saved.lastEval ?? 0), newsBlocked = Number(saved.newsBlocked ?? 0), macroRejected = Number(saved.macroRejected ?? 0), originRejected = Number(saved.originRejected ?? 0), maturityRejected = Number(saved.maturityRejected ?? 0);
+    const rejectionReasons: Record<string, number> = { ...(saved.rejectionReasons ?? {}) };
+    const rejectionEvents: Array<{t:number;direction:string;score:number;reason:string}> = Array.isArray(saved.rejectionEvents) ? saved.rejectionEvents.slice(-500) : [];
     const startMs = Math.max(from, h1[104].t + H);
     // Chaque requête ne simule que 12 bougies H1. Le navigateur enchaîne les blocs
     // pour rester sous la limite CPU de 10 ms des Workers Free.
@@ -311,7 +338,29 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
       const macro = mode === "fundamental" ? fundamentalBias(events, cfg.symbol, t) : { bias: 0, detail: "" };
       const evals = (["BUY", "SELL"] as Dir[]).map((dir) => evaluate(an, dir, { newsBlock: null, marketOpen: true, hasOpen: open, p: profileName === "adaptive" ? adaptiveProfile(an, dir, PROFILES.adaptive) : PROFILES[profileName] })).sort((x, y) => Number(y.passed) - Number(x.passed) || y.score - x.score);
       const best = evals[0];
-      if (!best?.passed) continue;
+      if (!best?.passed) {
+        originRejected++;
+        const reason = best?.gates.filter(g => !g.ok).map(g => g.name).join(" + ") || "Origin : conditions non satisfaites";
+        rejectionReasons[reason] = (rejectionReasons[reason] ?? 0) + 1;
+        if (rejectionEvents.length < 500) rejectionEvents.push({ t, direction: best?.dir ?? "—", score: best?.score ?? 0, reason });
+        continue;
+      }
+      // Rejouer la même barrière anti-faux-mouvement que la production, uniquement
+      // avec les bougies clôturées disponibles à l'instant historique t.
+      const regime = observeMarketRegime(h1.slice(Math.max(0, i - 167), i + 1), hh, dd);
+      const entryValidation = validateEntryMaturity(
+        m15, best.dir, regime,
+        an.m15.structure.event ? { dir: an.m15.structure.event.dir, barsAgo: an.m15.structure.event.barsAgo } : null,
+        an.m15.displacement ? { dir: an.m15.displacement.dir, barsAgo: an.m15.displacement.barsAgo } : null,
+        t,
+      );
+      if (!entryValidation.allowed) {
+        maturityRejected++;
+        const reason = entryValidation.reason || "Validation anti-faux-mouvement refusée";
+        rejectionReasons[reason] = (rejectionReasons[reason] ?? 0) + 1;
+        if (rejectionEvents.length < 500) rejectionEvents.push({ t, direction: best.dir, score: best.score, reason });
+        continue;
+      }
       if (mode === "fundamental" && Math.abs(macro.bias) >= 0.2 && ((macro.bias > 0 && best.dir !== "BUY") || (macro.bias < 0 && best.dir !== "SELL"))) { macroRejected++; continue; }
       const sig: Sig = { id: "bt", symbol: cfg.symbol, direction: best.dir, entry: best.entry, stop_loss: best.sl, tp1: best.tps[0], tp2: best.tps[1], tp3: best.tps[2], tp_reached: 0, created_at: t / 1000 };
       const horizon = t + CFG.expiryHours * H;
@@ -327,13 +376,13 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
       busyUntil = out.at ? out.at + H : Math.min(horizon, nowMs);
       setups++;
       const risk = Math.abs(best.entry - best.sl) || 1e-9;
-      seq.push({ t, outcome: out.outcome, costR: (costAtr * an.atr) / risk });
+      seq.push({ t, outcome: out.outcome, exitAt: out.at ?? (t + CFG.expiryHours * H), direction: best.dir, entry: best.entry, sl: best.sl, tp1: best.tps[0], tp2: best.tps[1], tp3: best.tps[2], score: best.score, reasons: best.reasons.slice(0, 8), costR: (costAtr * an.atr) / risk });
     }
     if (chunkEnd < h1.length - 1) {
-      return json({ partial: true, cursor: chunkEnd, progress: Math.round(((chunkEnd - 104) / Math.max(1, h1.length - 1 - 104)) * 100), state: { seq, busyUntil, decisions, setups, firstEval, lastEval, newsBlocked, macroRejected } });
+      return json({ partial: true, cursor: chunkEnd, progress: Math.round(((chunkEnd - 104) / Math.max(1, h1.length - 1 - 104)) * 100), state: { seq, rejectionEvents, busyUntil, decisions, setups, firstEval, lastEval, newsBlocked, macroRejected, originRejected, maturityRejected, rejectionReasons } });
     }
     const metrics = summarize(seq);
-    return json({ symbol: cfg.symbol, profile: profileName, mode, source, days, events_loaded: events.length, news_blocked_decisions: newsBlocked, macro_direction_rejections: macroRejected, coverage_start: firstEval ? new Date(firstEval).toISOString() : null, coverage_end: lastEval ? new Date(lastEval).toISOString() : null, requested_start: new Date(from).toISOString(), available_end: new Date(effectiveEnd).toISOString(), coverage_complete: !!firstEval && firstEval <= from + 3 * D && lastEval >= effectiveEnd - 3 * D, decisions, setups, cost_atr: costAtr, metrics, trades: seq.map((x) => ({ date: new Date(x.t).toISOString(), result: x.outcome, cost_r: Math.round(x.costR * 100) / 100 })), note: `${mode === "technical" ? "Mode technique seul : aucun événement économique historique n’est appliqué." : "Mode événementiel : seuls les événements fournis dans le fichier importé sont appliqués. Filtre High avant/après publication ; le mode fondamental ajoute un filtre directionnel sur les surprises actual/prévision disponibles dans les 6 heures. Couverture incomplète ou données manquantes = pas de biais inventé."} Confirmations M15, structure et displacement évalués avec les bougies M15 clôturées. Les sorties TP/SL restent rejouées en H1 pour conserver une comparaison homogène. Ce test ne reproduit pas les révisions de données ni l’exécution IA.` });
+    return json({ symbol: cfg.symbol, profile: profileName, mode, source, days, events_loaded: events.length, news_blocked_decisions: newsBlocked, macro_direction_rejections: macroRejected, origin_rejected: originRejected, anti_false_movement_rejected: maturityRejected, rejection_reasons: Object.entries(rejectionReasons).sort((a,b)=>b[1]-a[1]).map(([reason,count])=>({reason,count})), coverage_start: firstEval ? new Date(firstEval).toISOString() : null, coverage_end: lastEval ? new Date(lastEval).toISOString() : null, requested_start: new Date(from).toISOString(), available_end: new Date(effectiveEnd).toISOString(), coverage_complete: !!firstEval && firstEval <= from + 3 * D && lastEval >= effectiveEnd - 3 * D, decisions, setups, cost_atr: costAtr, metrics, rejection_events: rejectionEvents, trades: seq.map((x) => ({ date: new Date(x.t).toISOString(), timestamp: x.t, exit_at: x.exitAt ?? null, direction: x.direction ?? null, entry: x.entry ?? null, stop_loss: x.sl ?? null, tp1: x.tp1 ?? null, tp2: x.tp2 ?? null, tp3: x.tp3 ?? null, score: x.score ?? null, reasons: x.reasons ?? [], result: x.outcome, cost_r: Math.round(x.costR * 100) / 100 })), note: `${mode === "technical" ? "Mode technique seul : aucun événement économique historique n’est appliqué." : "Mode événementiel : seuls les événements fournis dans le fichier importé sont appliqués. Filtre High avant/après publication ; le mode fondamental ajoute un filtre directionnel sur les surprises actual/prévision disponibles dans les 6 heures. Couverture incomplète ou données manquantes = pas de biais inventé."} Confirmations M15, structure et displacement évalués avec les bougies M15 clôturées. Les sorties TP/SL restent rejouées en H1 pour conserver une comparaison homogène. Ce test ne reproduit pas les révisions de données ni l’exécution IA.` });
   }
 
   // --- Test des sources de données (BiQuote / Yahoo) ---
