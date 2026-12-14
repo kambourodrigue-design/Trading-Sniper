@@ -1,41 +1,429 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lucide Sniper — Backtest Studio</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><style>
-:root{color-scheme:dark;--bg:#090d16;--panel:#111827;--panel2:#172235;--line:#263449;--ink:#edf3ff;--muted:#9aabc2;--blue:#6c9cff;--green:#21c58e;--red:#ff6875}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0,#17294b 0,transparent 38%),var(--bg);color:var(--ink);font:14px Inter,system-ui,sans-serif}.wrap{max-width:1500px;margin:auto;padding:18px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.brand{font-weight:800;font-size:20px;color:var(--ink);text-decoration:none}.brand em{color:var(--blue);font-style:normal}.tag{color:#a9c5ff;border:1px solid #35517f;background:#14233e;padding:7px 11px;border-radius:30px;font-size:11px;font-weight:700}.panel{background:linear-gradient(145deg,rgba(24,36,57,.96),rgba(14,22,36,.98));border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 12px 40px #0002}.heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}.heading h1{font-size:clamp(22px,4vw,32px);margin:0 0 5px;letter-spacing:-.04em}.muted{color:var(--muted)}.controls{display:grid;grid-template-columns:repeat(5,minmax(120px,1fr));gap:10px;margin-top:16px}.field{display:grid;gap:6px;color:var(--muted);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}.field input,.field select{width:100%;height:43px;border-radius:10px;border:1px solid var(--line);background:#0b1422;color:var(--ink);padding:0 10px;font:600 13px Inter}.btn{border:1px solid var(--line);background:#1b2b45;color:var(--ink);border-radius:10px;padding:11px 14px;font:700 13px Inter;cursor:pointer}.btn.primary{background:#2868e8;border-color:#2868e8;color:white}.btn:disabled{opacity:.4;cursor:not-allowed}.charthead{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.charthead strong{font-size:14px}.chart{height:min(62vh,620px);min-height:340px}.playrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.playrow .spacer{flex:1}input[type=range]{width:100%;accent-color:var(--blue);margin:14px 0 4px}.progress{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{background:#0b1422;border:1px solid var(--line);padding:13px;border-radius:12px}.stat small{display:block;color:var(--muted);font-size:11px}.stat b{display:block;font-size:18px;margin-top:5px}.notice{font-size:12px;line-height:1.6;color:var(--muted)}@media(max-width:800px){.controls{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:repeat(2,1fr)}.wrap{padding:10px}.chart{height:55vh;min-height:320px}}@media(max-width:420px){.controls{grid-template-columns:1fr 1fr}.controls .wide{grid-column:1/-1}}
+<!doctype html>
+<html lang="fr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lucide Sniper — Backtest Studio</title>
+<script>(function(){var s=null;try{s=localStorage.getItem('lucide_theme')}catch(e){}var m=s||(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=m;document.documentElement.style.colorScheme=m;})();</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ===== Jetons : mode nuit (défaut) ===== */
+:root,:root[data-theme="dark"]{
+  --bg:#05080f;--bg2:#0a1220;--panel:rgba(14,22,38,.72);--panel-solid:#0e1626;--inset:#080e1a;
+  --line:rgba(120,160,255,.16);--line-strong:rgba(120,160,255,.32);
+  --ink:#eaf1ff;--muted:#8fa3c4;--faint:#5d7094;
+  --accent:#3ee0ff;--accent2:#7a6bff;--accent-ink:#021019;
+  --buy:#2be4a7;--sell:#ff5d7a;--warn:#ffc857;--info:#5aa2ff;
+  --glow:0 0 0 1px rgba(62,224,255,.18),0 0 32px -6px rgba(62,224,255,.35);
+  --shadow:0 24px 60px -30px rgba(0,0,0,.9);
+  --grid-line:rgba(120,160,255,.06);
+  --chart-bg:#070d19;--chart-grid:rgba(120,160,255,.07);--chart-text:#8fa3c4;--chart-border:#1b2a45;
+  --aura1:rgba(62,224,255,.14);--aura2:rgba(122,107,255,.16);
+  color-scheme:dark;
+}
+/* ===== Mode jour ===== */
+:root[data-theme="light"]{
+  --bg:#eef3fb;--bg2:#e3ebf8;--panel:rgba(255,255,255,.78);--panel-solid:#ffffff;--inset:#f3f7fe;
+  --line:rgba(30,70,160,.13);--line-strong:rgba(30,70,160,.28);
+  --ink:#0b1730;--muted:#51628a;--faint:#8393b5;
+  --accent:#0a6cff;--accent2:#6a4dff;--accent-ink:#ffffff;
+  --buy:#079669;--sell:#e0334f;--warn:#b7791f;--info:#1f64d8;
+  --glow:0 0 0 1px rgba(10,108,255,.18),0 10px 30px -10px rgba(10,108,255,.35);
+  --shadow:0 20px 50px -30px rgba(20,50,120,.35);
+  --grid-line:rgba(30,70,160,.06);
+  --chart-bg:#fbfdff;--chart-grid:rgba(30,70,160,.08);--chart-text:#51628a;--chart-border:#d5e0f2;
+  --aura1:rgba(10,108,255,.12);--aura2:rgba(106,77,255,.10);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;min-height:100vh;color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif;background:
+  radial-gradient(900px 500px at 8% -8%,var(--aura1),transparent 60%),
+  radial-gradient(800px 480px at 100% 4%,var(--aura2),transparent 60%),
+  linear-gradient(var(--grid-line) 1px,transparent 1px) 0 0/44px 44px,
+  linear-gradient(90deg,var(--grid-line) 1px,transparent 1px) 0 0/44px 44px,
+  var(--bg);background-attachment:fixed;transition:background-color .3s,color .3s}
+.wrap{max-width:1640px;margin:auto;padding:clamp(12px,2vw,28px)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+
+/* ===== En-tête ===== */
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 2px 18px;margin-bottom:18px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:11px;text-decoration:none;color:var(--ink);font:700 clamp(17px,2vw,22px) 'Space Grotesk',Inter,sans-serif;letter-spacing:-.03em}
+.brand .logo{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:var(--glow)}
+.brand .logo svg{width:18px;height:18px;stroke:var(--accent-ink);fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.brand em{font-style:normal;background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.top-right{display:flex;align-items:center;gap:10px}
+.tag{display:inline-flex;align-items:center;gap:7px;font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);border:1px solid var(--line-strong);background:var(--panel);padding:7px 12px;border-radius:99px;backdrop-filter:blur(10px)}
+.tag i{width:7px;height:7px;border-radius:50%;background:var(--buy);box-shadow:0 0 10px var(--buy);animation:pulse 2s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.theme{width:42px;height:42px;border-radius:13px;border:1px solid var(--line-strong);background:var(--panel);color:var(--ink);cursor:pointer;display:grid;place-items:center;backdrop-filter:blur(10px);transition:transform .2s,box-shadow .2s}
+.theme:hover{transform:translateY(-1px);box-shadow:var(--glow)}
+.theme svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+:root[data-theme="dark"] .ic-sun{display:inline}:root[data-theme="dark"] .ic-moon{display:none}
+:root[data-theme="light"] .ic-sun{display:none}:root[data-theme="light"] .ic-moon{display:inline}
+
+/* ===== Panneaux ===== */
+.panel{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:clamp(14px,1.8vw,24px);margin-bottom:16px;backdrop-filter:blur(14px);box-shadow:var(--shadow)}
+.panel::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(140deg,var(--line-strong),transparent 38%,transparent 70%,var(--line-strong));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none;opacity:.7}
+.heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.heading h1{margin:0 0 6px;font:700 clamp(26px,4vw,40px)/1.05 'Space Grotesk',Inter,sans-serif;letter-spacing:-.05em}
+.heading h1 em{font-style:normal;background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.heading h2{margin:0 0 4px;font:600 20px 'Space Grotesk',Inter,sans-serif;letter-spacing:-.03em}
+.eyebrow{font-size:10.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.hbtns{display:flex;gap:8px;flex-wrap:wrap}
+
+/* ===== Contrôles ===== */
+.controls{display:grid;grid-template-columns:repeat(6,minmax(130px,1fr));gap:12px;margin-top:20px;align-items:end}
+.field{display:grid;gap:7px;color:var(--muted);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.12em}
+.field input,.field select{width:100%;height:46px;border-radius:13px;border:1px solid var(--line);background:var(--inset);color:var(--ink);padding:0 13px;font:600 13px Inter,sans-serif;transition:border-color .18s,box-shadow .18s;color-scheme:inherit}
+.field input:focus,.field select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:46px;padding:0 16px;border-radius:13px;border:1px solid var(--line-strong);background:var(--inset);color:var(--ink);font:700 13px Inter,sans-serif;cursor:pointer;text-decoration:none;transition:transform .15s,box-shadow .2s,border-color .2s,filter .15s;white-space:nowrap}
+.btn:hover:not(:disabled){transform:translateY(-1px);border-color:var(--accent);box-shadow:var(--glow)}
+.btn.primary{border:0;color:var(--accent-ink);background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:0 10px 26px -10px var(--accent)}
+.btn.primary:hover:not(:disabled){filter:brightness(1.08)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.sm{min-height:36px;padding:0 12px;font-size:12px;border-radius:10px}
+.status{margin:14px 0 0;font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.status::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent);flex:none}
+
+/* ===== Graphique ===== */
+.charthead{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.charthead strong{font:600 17px 'Space Grotesk',Inter,sans-serif;letter-spacing:-.02em}
+.legend{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;font:700 10.5px 'JetBrains Mono',monospace;letter-spacing:.04em;padding:5px 9px;border-radius:99px;border:1px solid var(--line);background:var(--inset);color:var(--muted)}
+.chip::before{content:"";width:14px;height:0;border-top:2px dashed currentColor}
+.chip.entry{color:var(--info)}.chip.sl{color:var(--sell)}.chip.tp{color:var(--buy)}
+.chartbox{position:relative;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--chart-bg)}
+.chart{height:min(66vh,720px);min-height:380px}
+.hud{position:absolute;left:12px;top:12px;z-index:5;max-width:calc(100% - 24px);display:none;gap:6px;flex-wrap:wrap;pointer-events:none}
+.hud.on{display:flex}
+.hud .pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:10px;border:1px solid var(--line-strong);background:var(--panel-solid);font:700 11px 'JetBrains Mono',monospace;box-shadow:var(--shadow);opacity:.96}
+.hud .pill.buy{color:var(--buy)}.hud .pill.sell{color:var(--sell)}.hud .pill.ok{color:var(--buy)}.hud .pill.bad{color:var(--warn)}
+.playrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px;padding:10px;border:1px solid var(--line);border-radius:16px;background:var(--inset)}
+.playrow .spacer{flex:1}
+.playrow .field{display:flex;align-items:center;gap:8px;flex-direction:row}
+.playrow .field select{width:84px;height:40px}
+input[type=range]{width:100%;accent-color:var(--accent);margin:16px 0 4px}
+.progress{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:12px}
+
+/* ===== Contrôle SL/TP ===== */
+.check{display:none;margin-top:14px;padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:var(--inset);font-size:12.5px}
+.check.on{display:block}
+.check h3{margin:0 0 8px;font:600 14px 'Space Grotesk',Inter,sans-serif;display:flex;align-items:center;gap:8px}
+.check .badge{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.08em;padding:3px 8px;border-radius:99px}
+.badge.ok{color:var(--buy);background:color-mix(in srgb,var(--buy) 14%,transparent);border:1px solid color-mix(in srgb,var(--buy) 40%,transparent)}
+.badge.bad{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent)}
+.check ul{margin:6px 0 0;padding-left:18px;color:var(--muted)}
+.check li{margin:3px 0}
+
+/* ===== Stats ===== */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:14px}
+.stat{position:relative;overflow:hidden;min-height:92px;padding:15px;border-radius:16px;border:1px solid var(--line);background:var(--inset)}
+.stat::after{content:"";position:absolute;left:0;top:0;height:2px;width:100%;background:linear-gradient(90deg,var(--accent),transparent);opacity:.55}
+.stat small{display:block;font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);line-height:1.4}
+.stat b{display:block;margin-top:7px;font:600 clamp(19px,2vw,26px) 'Space Grotesk',Inter,sans-serif;letter-spacing:-.03em}
+.stat b.pos{color:var(--buy)}.stat b.neg{color:var(--sell)}
+.tablewrap{overflow:auto;margin-top:16px;border:1px solid var(--line);border-radius:16px;background:var(--inset)}
+table{width:100%;border-collapse:collapse;font-size:12px;min-width:760px}
+th{padding:12px 12px;text-align:left;font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);white-space:nowrap;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--inset)}
+td{padding:11px 12px;border-top:1px solid var(--line);white-space:nowrap}
+tbody tr.trade{cursor:pointer;transition:background .15s}
+tbody tr.trade:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.dir{font-weight:800;font-size:11px;padding:3px 9px;border-radius:99px}
+.dir.BUY{color:var(--buy);background:color-mix(in srgb,var(--buy) 14%,transparent)}
+.dir.SELL{color:var(--sell);background:color-mix(in srgb,var(--sell) 14%,transparent)}
+.res{font-weight:800;font-size:11px;letter-spacing:.06em}
+.res.win{color:var(--buy)}.res.loss{color:var(--sell)}.res.run{color:var(--info)}.res.wait{color:var(--faint)}
+.lv-sl{color:var(--sell)}.lv-tp{color:var(--buy)}
+.notice{font-size:12px;line-height:1.7;color:var(--muted);border-left:3px solid var(--accent)}
+.notice b{color:var(--ink)}
+
+@media(max-width:1100px){.controls{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:900px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.chart{height:58vh;min-height:340px}}
+@media(max-width:560px){.wrap{padding:10px}.controls{grid-template-columns:1fr 1fr;gap:9px}.controls .wide{grid-column:1/-1}.panel{border-radius:17px;padding:13px}.tag{display:none}.chart{height:54vh;min-height:310px}.playrow{gap:6px}.playrow .btn{padding:0 11px;font-size:12px;min-height:40px}.stats{gap:8px}.stat{min-height:80px;padding:12px}.hud .pill{font-size:10px;padding:5px 8px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<style id="backtest-studio-polish">
-:root{--bg:#070b13;--panel:#101a2a;--panel2:#14233a;--line:#273a55;--ink:#f4f7ff;--muted:#9aabc2;--blue:#4b83ff;--green:#20c997;--red:#ff6478}
-body{background:radial-gradient(ellipse at 8% -10%,#1d3d70 0,transparent 38%),radial-gradient(ellipse at 95% 12%,#182b4a 0,transparent 28%),var(--bg);letter-spacing:.005em}
-.wrap{max-width:1600px;padding:clamp(12px,2vw,28px)}
-.top{padding:8px 2px 18px;border-bottom:1px solid #26364d;margin-bottom:20px}
-.brand{font-family:'Space Grotesk',Inter,sans-serif;font-size:clamp(18px,2.2vw,25px);letter-spacing:-.04em}
-.tag{letter-spacing:.1em;background:#14294a;border-color:#31558b;color:#c5d9ff}
-.panel{padding:clamp(14px,1.8vw,24px);border-radius:20px;background:linear-gradient(145deg,rgba(19,31,50,.98),rgba(11,19,32,.98));box-shadow:0 16px 44px rgba(0,0,0,.22);margin-bottom:16px}
-.heading h1{font-family:'Space Grotesk',Inter,sans-serif;font-size:clamp(26px,4vw,38px);letter-spacing:-.055em}
-.heading h2{font-family:'Space Grotesk',Inter,sans-serif;letter-spacing:-.035em}
-.controls{grid-template-columns:repeat(4,minmax(145px,1fr));gap:13px;margin-top:20px}
-.field{gap:8px;color:#b7c5da;font-size:10px;letter-spacing:.1em}
-.field input,.field select{height:48px;border-radius:12px;background:#091321;border-color:#30445f;padding:0 13px;transition:border-color .18s,box-shadow .18s}
-.field input:focus,.field select:focus{outline:none;border-color:#6c9cff;box-shadow:0 0 0 3px #4b83ff22}
-.btn{border-radius:12px;min-height:44px;padding:12px 16px;transition:transform .15s,filter .15s,border-color .15s}
-.btn:hover{filter:brightness(1.12);transform:translateY(-1px)}
-.btn.primary{background:linear-gradient(135deg,#3477ff,#2058d6);box-shadow:0 8px 22px #2465e544}
-.chart{height:min(66vh,720px);min-height:380px;border:1px solid #263a55;border-radius:14px;overflow:hidden}
-.charthead{margin-bottom:14px}.charthead strong{font-size:15px}
-.playrow{padding:10px;border:1px solid #263a55;border-radius:14px;background:#0b1524}
-input[type=range]{accent-color:#6c9cff}
-.stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.stat{min-height:90px;border-radius:14px;padding:15px;background:linear-gradient(145deg,#101e31,#0b1524);border-color:#293d59}
-.stat small{font-size:10px;letter-spacing:.055em;text-transform:uppercase;line-height:1.45}
-.stat b{font-family:'Space Grotesk',Inter,sans-serif;font-size:clamp(18px,2vw,24px);letter-spacing:-.04em}
-#tradesbody tr:hover{background:#17263a}
-table th{padding:12px 7px!important;white-space:nowrap}table td{white-space:nowrap}
-.notice{border-left:3px solid #4b83ff;background:#101c2e}
-@media(max-width:900px){.controls{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.chart{height:58vh;min-height:340px}}
-@media(max-width:520px){.wrap{padding:9px}.top{align-items:flex-start}.controls{grid-template-columns:1fr 1fr;gap:9px}.controls .wide{grid-column:1/-1}.panel{border-radius:15px;padding:12px}.chart{height:54vh;min-height:310px}.playrow{gap:6px}.playrow .btn{padding:10px 11px;font-size:12px}.stats{gap:8px}.stat{min-height:78px;padding:11px}.stat b{font-size:19px}.heading{align-items:center}}
-</style>
-</head><body><main class="wrap"><header class="top"><a class="brand" href="/">Lu<em>cide</em> / VISUAL LAB</a><span class="tag">LUCIDE SNIPER · BACKTEST LAB</span></header>
-<section class="panel"><div class="heading"><div><h1>Backtest Studio</h1><div class="muted">Analyse historique professionnelle · Replay bougie par bougie · Validation Origin</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="/backtest-replay-local.html">Replay CSV local</a><a class="btn" href="/admin.html">← Nord Admin</a></div></div><div class="controls"><label class="field">Marché<select id="symbol"><option>XAU/USD</option><option>EUR/USD</option><option>GBP/USD</option><option>USD/JPY</option><option>USD/CAD</option><option>USD/CHF</option><option>AUD/USD</option><option>NZD/USD</option><option>EUR/GBP</option><option>EUR/JPY</option><option>EUR/CAD</option><option>GBP/JPY</option><option>GBP/CAD</option><option>BTC/USD</option><option>ETH/USD</option><option>USTECH</option></select></label><label class="field">Unité<select id="tf"><option value="M15">M15</option><option value="1H" selected>H1</option><option value="4H">H4</option><option value="1D">D1</option></select></label><label class="field">Début UTC<input id="from" type="date"></label><label class="field">Fin UTC<input id="to" type="date"></label><label class="field wide">Charger l'historique<button id="load" class="btn primary">Charger le replay</button></label><label class="field wide">Simulation Origin<button id="simulate" class="btn" disabled>Calculer les signaux Origin</button></label></div><p id="status" class="muted" aria-live="polite">Connecte-toi à Lucide, puis charge un historique déjà importé dans Nord Admin → Backtest.</p></section>
-<section class="panel"><div class="charthead"><strong id="charttitle">Graphique historique</strong><span id="chartmeta" class="muted">Aucune donnée chargée</span></div><div id="chart" class="chart"></div><div id="playback" hidden><div class="playrow"><button class="btn" id="reset">⏮ Début</button><button class="btn primary" id="play">▶ Lecture</button><button class="btn" id="prev">◀ Bougie</button><button class="btn" id="next">Bougie ▶</button><div class="spacer"></div><label class="field" style="display:flex;align-items:center;gap:8px">Vitesse<select id="speed" style="width:90px"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="25">25×</option></select></label></div><input id="slider" type="range" min="0" max="1" value="0"><div class="progress"><span id="date">—</span><span id="count">—</span></div></div></section>
-<section class="panel"><div class="heading"><div><h2 style="margin:0 0 5px">Résultats du moteur Origin</h2><div class="muted" id="simstatus">Aucune simulation calculée.</div></div><strong id="simcount">—</strong></div><div class="stats" style="margin-top:12px"><div class="stat"><small>Décisions analysées</small><b id="decisions">—</b></div><div class="stat"><small>Signaux validés</small><b id="setups">—</b></div><div class="stat"><small>Rejets Origin</small><b id="originreject">—</b></div><div class="stat"><small>Rejets anti-faux-mouvements</small><b id="maturityreject">—</b></div><div class="stat"><small>Win rate</small><b id="winrate">—</b></div><div class="stat"><small>Profit Factor</small><b id="pf">—</b></div><div class="stat"><small>Expectancy</small><b id="expectancy">—</b></div><div class="stat"><small>Résultat net</small><b id="totalr">—</b></div></div><div style="overflow:auto;margin-top:14px"><table style="width:100%;border-collapse:collapse;font-size:12px;min-width:700px"><thead><tr style="color:#9aabc2;text-align:left"><th>Date UTC</th><th>Direction</th><th>Score</th><th>Entrée</th><th>SL</th><th>TP1 / TP2 / TP3</th><th>Résultat</th></tr></thead><tbody id="tradesbody"><tr><td colspan="7" class="muted" style="padding:12px">Lance la simulation pour afficher les trades Origin.</td></tr></tbody></table></div></section><section class="panel"><div class="stats"><div class="stat"><small>Bougies chargées</small><b id="bars">—</b></div><div class="stat"><small>Unité de temps</small><b id="unit">—</b></div><div class="stat"><small>Début des données</small><b id="start">—</b></div><div class="stat"><small>Fin des données</small><b id="end">—</b></div></div></section>
-<section class="panel notice"><b>Important — intégrité du test :</b> cette première interface rejoue les bougies importées depuis D1 et masque visuellement les bougies futures pendant la lecture. Le bouton « Calculer les signaux Origin » rejoue le moteur historique par blocs et affiche les entrées, SL/TP, score et résultats sur le graphique. Les marqueurs de rejet sont également affichés. Les marqueurs n’apparaissent qu’au moment historique de leur décision ; les résultats restent masqués jusqu’à la clôture simulée ; les niveaux actifs sont affichés pendant la vie du trade. La simulation utilise les dates UTC choisies et les historiques importés. Les signaux Origin sont évalués à la clôture H1, avec confirmation M15 ; les sorties SL/TP sont contrôlées sur H1 (si SL et TP sont touchés dans la même bougie, le SL est prioritaire). Le coût ATR par défaut est 0,04 ; ce n’est pas un spread mesuré en direct. Aucun ordre réel ni message Telegram n'est envoyé.</section></main><script src="/vendor/lightweight-charts.js"></script><script>
-(function(){'use strict';var $=function(x){return document.getElementById(x)},token=null;try{token=localStorage.getItem('lucide_token')}catch(e){}var bars=[],cursor=0,timer=null,chart=null,series=null,simTrades=[],simRejects=[],priceLines=[],renderedCursor=-1;var H=3600000;function say(s){$('status').textContent=s}function isoDate(d){return d.toISOString().slice(0,10)}var now=new Date(),from=new Date(now.getTime()-30*86400000);$('from').value=isoDate(from);$('to').value=isoDate(now);function fmt(t){return new Date(t*1000).toLocaleString('fr-FR',{timeZone:'UTC',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}function nextChartTime(ts){var lo=0,hi=bars.length,tsMs=Number(ts)*1000;while(lo<hi){var mid=(lo+hi)>>>1;if(bars[mid].t<tsMs)lo=mid+1;else hi=mid}return lo<bars.length?Math.floor(bars[lo].t/1000):null}function stop(){if(timer)clearTimeout(timer);timer=null;$('play').textContent='▶ Lecture'}function chartInit(){if(chart){chart.remove()}var el=$('chart');chart=LightweightCharts.createChart(el,{width:el.clientWidth,height:el.clientHeight,layout:{background:{color:'#111827'},textColor:'#9aabc2',fontFamily:'Inter'},grid:{vertLines:{color:'#202d40'},horzLines:{color:'#202d40'}},rightPriceScale:{borderColor:'#263449'},timeScale:{timeVisible:true,secondsVisible:false,borderColor:'#263449'},crosshair:{mode:0}});series=chart.addCandlestickSeries({upColor:'#21c58e',downColor:'#ff6875',wickUpColor:'#21c58e',wickDownColor:'#ff6875',borderVisible:false});renderedCursor=-1;}function draw(){if(!bars.length)return;if(cursor===renderedCursor+1&&renderedCursor>=0){var nc=bars[cursor];series.update({time:Math.floor(nc.t/1000),open:nc.o,high:nc.h,low:nc.l,close:nc.c})}else if(cursor!==renderedCursor){series.setData(bars.slice(0,cursor+1).map(function(c){return{time:Math.floor(c.t/1000),open:c.o,high:c.h,low:c.l,close:c.c}}))}renderedCursor=cursor;var visibleTime=bars[cursor].t/1000;var marks=simTrades.filter(function(t){return t.timestamp<=visibleTime&&nextChartTime(t.timestamp)!==null}).map(function(t){return{time:nextChartTime(t.timestamp),position:t.direction==='BUY'?'belowBar':'aboveBar',color:t.direction==='BUY'?'#21c58e':'#ff6875',shape:t.direction==='BUY'?'arrowUp':'arrowDown',text:t.direction+' '+(t.score||'')+' · '+(t.exit_at<=visibleTime?t.result:'EN COURS')}}).concat(simRejects.filter(function(t){return t.t<=visibleTime&&nextChartTime(t.t)!==null}).map(function(t){return{time:nextChartTime(t.t),position:t.direction==='BUY'?'belowBar':'aboveBar',color:'#a0a9b8',shape:'circle',text:'REJET '+t.direction+' '+t.score+' · '+t.reason}}));if(series.setMarkers)series.setMarkers(marks);priceLines.forEach(function(x){try{series.removePriceLine(x)}catch(e){}});priceLines=[];var active=simTrades.find(function(t){return t.timestamp<=visibleTime&&t.exit_at>=visibleTime});if(active){[{price:active.entry,title:'ENTRY',color:'#6c9cff'},{price:active.stop_loss,title:'SL',color:'#ff6875'},{price:active.tp1,title:'TP1',color:'#21c58e'},{price:active.tp2,title:'TP2',color:'#21c58e'},{price:active.tp3,title:'TP3',color:'#21c58e'}].forEach(function(x){var p=Number(x.price);if(Number.isFinite(p))priceLines.push(series.createPriceLine({price:p,color:x.color,lineWidth:1,lineStyle:2,axisLabelVisible:true,title:x.title}))})}$('tradesbody').innerHTML=simTrades.map(function(t){var result=t.timestamp>visibleTime?'À VENIR':(t.exit_at!=null&&t.exit_at<=visibleTime?t.result:'EN COURS');return '<tr style=\"border-top:1px solid #263449\"><td style=\"padding:9px 5px\">'+new Date(Number(t.timestamp)*1000).toLocaleString('fr-FR',{timeZone:'UTC'})+'</td><td>'+t.direction+'</td><td>'+t.score+'</td><td>'+Number(t.entry).toFixed(5)+'</td><td>'+Number(t.stop_loss).toFixed(5)+'</td><td>'+[t.tp1,t.tp2,t.tp3].map(function(v){return Number(v).toFixed(5)}).join(' / ')+'</td><td>'+result+'</td></tr>'}).join('')||'<tr><td colspan=\"7\" class=\"muted\" style=\"padding:12px\">Aucun signal validé sur la période calculée.</td></tr>';$('slider').value=cursor;$('date').textContent=fmt(bars[cursor].t);$('count').textContent=(cursor+1)+' / '+bars.length+' bougies';$('chartmeta').textContent=bars.length+' bougies · '+$('tf').value+' · '+$('symbol').value;}function step(n){cursor=Math.max(0,Math.min(bars.length-1,cursor+n));draw();if(cursor===bars.length-1)stop()}function loop(){if(!timer)return;step(1);if(cursor<bars.length-1){timer=setTimeout(loop,Math.max(40,700/Number($('speed').value)))}else stop()}$('load').onclick=async function(){stop();if(!token){say('Session absente. Connecte-toi d’abord sur Lucide, puis reviens sur cette page.');return}var a=Date.parse($('from').value+'T00:00:00Z'),b=Date.parse($('to').value+'T23:59:59Z');if(!Number.isFinite(a)||!Number.isFinite(b)||b<=a){say('Choisis une période valide.');return}say('Chargement des bougies historiques…');$('load').disabled=true;try{var url='/api/admin/backtest/replay-data?symbol='+encodeURIComponent($('symbol').value)+'&timeframe='+encodeURIComponent($('tf').value)+'&from='+a+'&to='+b;var res=await fetch(url,{headers:{Authorization:'Bearer '+token}}),data=await res.json();if(!res.ok)throw Error(data.error||('Erreur '+res.status));bars=data.bars||[];cursor=0;chartInit();series.setData([]);draw();chart.timeScale().fitContent();$('playback').hidden=false;$('slider').max=bars.length-1;$('simulate').disabled=false;$('bars').textContent=bars.length.toLocaleString('fr-FR');$('unit').textContent=$('tf').value;$('start').textContent=fmt(bars[0].t);$('end').textContent=fmt(bars[bars.length-1].t);$('charttitle').textContent=$('symbol').value+' · '+$('tf').value;say('Historique chargé. Le replay commence à la première bougie.');}catch(e){say(e.message)}finally{$('load').disabled=false}};$('play').onclick=function(){if(!bars.length)return;if(timer){stop();return}if(cursor>=bars.length-1)cursor=0;$('play').textContent='Ⅱ Pause';timer=setTimeout(loop,0)};$('next').onclick=function(){stop();step(1)};$('prev').onclick=function(){stop();step(-1)};$('reset').onclick=function(){stop();cursor=0;draw()};$('slider').oninput=function(){stop();cursor=Number(this.value);draw()};$('simulate').onclick=async function(){if(!token)return say('Session absente.');var days=Math.max(3,Math.ceil((Date.parse($('to').value+'T23:59:59Z')-Date.parse($('from').value+'T00:00:00Z'))/86400000));var cursorBt=104,state=null,final=null,guard=0;$('simulate').disabled=true;$('simstatus').textContent='Calcul du moteur Origin et de la validation M15…';try{do{var payload={symbol:$('symbol').value,profile:'adaptive',days:days,startAt:Date.parse($('from').value+'T00:00:00Z'),endAt:Date.parse($('to').value+'T23:59:59Z'),costAtr:0.04,mode:'technical',cursor:cursorBt};if(state)payload.state=state;var response=await fetch('/api/admin/backtest',{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(payload)});var result=await response.json();if(!response.ok)throw Error(result.error||('Erreur '+response.status));if(result.partial){cursorBt=result.cursor;state=result.state;$('simstatus').textContent='Simulation en cours : '+result.progress+' %';}else{final=result;break}if(++guard>1600)throw Error('Limite de sécurité atteinte : vérifie la couverture des historiques et relance avec une période plus courte.')}while(true);simTrades=final.trades||[];simRejects=final.rejection_events||[];$('decisions').textContent=Number(final.decisions||0).toLocaleString('fr-FR');$('setups').textContent=Number(final.setups||0).toLocaleString('fr-FR');$('originreject').textContent=Number(final.origin_rejected||0).toLocaleString('fr-FR');$('maturityreject').textContent=Number(final.anti_false_movement_rejected||0).toLocaleString('fr-FR');var met=final.metrics||{};$('winrate').textContent=met.win_rate==null?'—':met.win_rate+' %';$('pf').textContent=met.profit_factor==null?'—':met.profit_factor;$('expectancy').textContent=met.expectancy_r==null?'—':met.expectancy_r+' R';$('totalr').textContent=met.total_r==null?'—':met.total_r+' R';$('simcount').textContent=simTrades.length+' trades · '+simRejects.length+' rejets détaillés';$('simstatus').textContent='Simulation terminée · couverture '+(final.coverage_start||'—')+' → '+(final.coverage_end||'—')+(final.coverage_complete?' · complète':' · à vérifier');$('tradesbody').innerHTML=simTrades.length?simTrades.map(function(t){return '<tr style="border-top:1px solid #263449"><td style="padding:9px 5px">'+new Date(Number(t.timestamp)*1000).toLocaleString('fr-FR',{timeZone:'UTC'})+'</td><td>'+t.direction+'</td><td>'+t.score+'</td><td>'+Number(t.entry).toFixed(5)+'</td><td>'+Number(t.stop_loss).toFixed(5)+'</td><td>'+[t.tp1,t.tp2,t.tp3].map(function(v){return Number(v).toFixed(5)}).join(' / ')+'</td><td>'+t.result+'</td></tr>'}).join(''):'<tr><td colspan="7" style="padding:12px">Aucun signal validé sur la période.</td></tr>';draw();}catch(e){$('simstatus').textContent='Simulation interrompue : '+e.message}finally{$('simulate').disabled=false}};window.addEventListener('resize',function(){if(chart)chart.applyOptions({width:$('chart').clientWidth,height:$('chart').clientHeight})});})();
-</script></body></html>
+</head>
+<body><main class="wrap">
+<header class="top">
+  <a class="brand" href="/"><span class="logo"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 6-8"/><path d="M15 6h4v4"/></svg></span><span>Lu<em>cide</em> / Visual Lab</span></a>
+  <div class="top-right"><span class="tag"><i></i>Backtest Lab</span>
+    <button id="themebtn" class="theme" type="button" aria-label="Changer de thème"><svg class="ic-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg><svg class="ic-moon" viewBox="0 0 24 24"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></svg></button></div>
+</header>
+
+<section class="panel">
+  <div class="heading"><div><div class="eyebrow">Analyse historique</div><h1>Backtest <em>Studio</em></h1><div class="muted">Replay bougie par bougie · Validation Origin · Niveaux SL / TP sur le graphique</div></div>
+  <div class="hbtns"><a class="btn sm" href="/backtest-replay-local.html">Replay CSV local</a><a class="btn sm" href="/admin.html">← Nord Admin</a></div></div>
+  <div class="controls">
+    <label class="field">Marché<select id="symbol"><option>XAU/USD</option><option>EUR/USD</option><option>GBP/USD</option><option>USD/JPY</option><option>USD/CAD</option><option>USD/CHF</option><option>AUD/USD</option><option>NZD/USD</option><option>EUR/GBP</option><option>EUR/JPY</option><option>EUR/CAD</option><option>GBP/JPY</option><option>GBP/CAD</option><option>BTC/USD</option><option>ETH/USD</option><option>USTECH</option></select></label>
+    <label class="field">Unité<select id="tf"><option value="M15">M15</option><option value="1H" selected>H1</option><option value="4H">H4</option><option value="1D">D1</option></select></label>
+    <label class="field">Début UTC<input id="from" type="date"></label>
+    <label class="field">Fin UTC<input id="to" type="date"></label>
+    <div class="field wide">Historique<button id="load" class="btn primary" type="button">Charger le replay</button></div>
+    <div class="field wide">Simulation Origin<button id="simulate" class="btn" type="button" disabled>Lancer le backtest</button></div>
+  </div>
+  <p id="status" class="status" aria-live="polite">Connecte-toi à Lucide, puis charge un historique déjà importé dans Nord Admin → Backtest.</p>
+</section>
+
+<section class="panel">
+  <div class="charthead"><div><strong id="charttitle">Graphique historique</strong> <span id="chartmeta" class="muted" style="margin-left:8px">Aucune donnée chargée</span></div>
+    <div class="legend"><span class="chip entry">ENTRY</span><span class="chip sl">SL</span><span class="chip tp">TP1 · TP2 · TP3</span></div></div>
+  <div class="chartbox"><div id="hud" class="hud"></div><div id="chart" class="chart"></div></div>
+  <div id="check" class="check" role="status" aria-live="polite"></div>
+  <div id="playback" hidden>
+    <div class="playrow"><button class="btn" id="reset" type="button">⏮ Début</button><button class="btn primary" id="play" type="button">▶ Lecture</button><button class="btn" id="prev" type="button">◀ Bougie</button><button class="btn" id="next" type="button">Bougie ▶</button><button class="btn" id="nexttrade" type="button" title="Aller au prochain trade">⇥ Trade suivant</button><div class="spacer"></div>
+      <label class="field">Vitesse<select id="speed"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="25">25×</option></select></label></div>
+    <input id="slider" type="range" min="0" max="1" value="0" aria-label="Position du replay"><div class="progress"><span id="date" class="mono">—</span><span id="count" class="mono">—</span></div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="heading"><div><div class="eyebrow">Moteur</div><h2>Résultats du moteur Origin</h2><div class="muted" id="simstatus">Aucune simulation calculée.</div></div><strong id="simcount" class="mono">—</strong></div>
+  <div class="stats">
+    <div class="stat"><small>Décisions analysées</small><b id="decisions">—</b></div><div class="stat"><small>Signaux validés</small><b id="setups">—</b></div>
+    <div class="stat"><small>Rejets Origin</small><b id="originreject">—</b></div><div class="stat"><small>Rejets anti-faux-mouvements</small><b id="maturityreject">—</b></div>
+    <div class="stat"><small>Win rate</small><b id="winrate">—</b></div><div class="stat"><small>Profit Factor</small><b id="pf">—</b></div>
+    <div class="stat"><small>Expectancy</small><b id="expectancy">—</b></div><div class="stat"><small>Résultat net</small><b id="totalr">—</b></div>
+  </div>
+  <div class="tablewrap"><table><thead><tr><th>Date UTC</th><th>Direction</th><th>Score</th><th>Entrée</th><th>SL</th><th>TP1 / TP2 / TP3</th><th>Résultat</th></tr></thead><tbody id="tradesbody"><tr><td colspan="7" class="muted" style="padding:14px">Lance le backtest pour afficher les trades Origin. Clique sur une ligne pour voir ses niveaux sur le graphique.</td></tr></tbody></table></div>
+</section>
+
+<section class="panel"><div class="stats" style="margin-top:0"><div class="stat"><small>Bougies chargées</small><b id="bars">—</b></div><div class="stat"><small>Unité de temps</small><b id="unit">—</b></div><div class="stat"><small>Début des données</small><b id="start" style="font-size:15px">—</b></div><div class="stat"><small>Fin des données</small><b id="end" style="font-size:15px">—</b></div></div></section>
+
+<section class="panel notice"><b>Intégrité du test :</b> le replay rejoue les bougies importées depuis D1 et masque les bougies futures. Le backtest rejoue le moteur historique par blocs ; les marqueurs n’apparaissent qu’au moment de leur décision, les résultats restent masqués jusqu’à la clôture simulée, et les niveaux Entry / SL / TP1-3 sont tracés pendant toute la vie du trade. Après chaque backtest, un contrôle vérifie la cohérence des niveaux (SL du bon côté, TP ordonnés, trade présent dans les bougies chargées) et qu’ils sont bien dans le cadre du graphique. Les signaux sont évalués à la clôture H1 avec confirmation M15 ; les sorties SL/TP sont contrôlées sur H1 (SL prioritaire si SL et TP sont touchés dans la même bougie). Coût ATR par défaut : 0,04 (pas un spread mesuré). Aucun ordre réel ni message Telegram n’est envoyé.</section>
+</main>
+<script src="/vendor/lightweight-charts.js"></script>
+<script>
+(function(){'use strict';
+var $=function(x){return document.getElementById(x)},token=null;try{token=localStorage.getItem('lucide_token')}catch(e){}
+var bars=[],cursor=0,timer=null,chart=null,series=null,simTrades=[],simRejects=[],priceLines=[],levelSeries={},renderedCursor=-1,activeIdx=-1,checkSummary=null;
+var root=document.documentElement;
+function say(s){$('status').textContent=s}
+function isoDate(d){return d.toISOString().slice(0,10)}
+var now=new Date(),from=new Date(now.getTime()-30*86400000);$('from').value=isoDate(from);$('to').value=isoDate(now);
+function fmt(t){return new Date(t*1000).toLocaleString('fr-FR',{timeZone:'UTC',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}
+function fmtMs(ms){return new Date(ms).toLocaleString('fr-FR',{timeZone:'UTC',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}
+/* Le moteur renvoie des millisecondes ; on normalise TOUT en secondes (graphique) */
+function sec(v){var n=Number(v);if(!Number.isFinite(n))return null;return n>1e11?Math.floor(n/1000):Math.floor(n)}
+function css(v){return getComputedStyle(root).getPropertyValue(v).trim()}
+function num(v){var n=Number(v);return v!=null&&v!==''&&Number.isFinite(n)?n:null}
+function dec(){var p=bars.length?bars[bars.length-1].c:1;return p>=1000?2:p>=100?3:5}
+function px(v){var n=num(v);return n==null?'—':n.toFixed(dec())}
+
+/* ===== Recherche d'index de bougie ===== */
+function barIndexAtOrAfter(ts){var lo=0,hi=bars.length,ms=ts*1000;while(lo<hi){var m=(lo+hi)>>>1;if(bars[m].t<ms)lo=m+1;else hi=m}return lo<bars.length?lo:-1}
+function nextChartTime(ts){var i=barIndexAtOrAfter(ts);return i<0?null:Math.floor(bars[i].t/1000)}
+function barIndexAtOrBefore(ts){var i=barIndexAtOrAfter(ts);if(i<0)return bars.length-1;return bars[i].t/1000===ts?i:Math.max(0,i-1)}
+
+/* ===== Thème ===== */
+function themeOpts(){return{layout:{background:{color:css('--chart-bg')},textColor:css('--chart-text'),fontFamily:'Inter'},grid:{vertLines:{color:css('--chart-grid')},horzLines:{color:css('--chart-grid')}},rightPriceScale:{borderColor:css('--chart-border')},timeScale:{borderColor:css('--chart-border')}}}
+function candleOpts(){var u=css('--buy'),d=css('--sell');return{upColor:u,downColor:d,wickUpColor:u,wickDownColor:d,borderVisible:false}}
+function applyTheme(){if(!chart)return;chart.applyOptions(themeOpts());series.applyOptions(candleOpts());renderedCursor=-1;rebuildLevels();draw()}
+$('themebtn').onclick=function(){var next=root.dataset.theme==='dark'?'light':'dark';root.dataset.theme=next;root.style.colorScheme=next;try{localStorage.setItem('lucide_theme',next)}catch(e){}applyTheme()};
+
+/* ===== Graphique ===== */
+function stop(){if(timer)clearTimeout(timer);timer=null;$('play').textContent='▶ Lecture'}
+function chartInit(){
+  if(chart){chart.remove()}levelSeries={};priceLines=[];
+  var el=$('chart');
+  chart=LightweightCharts.createChart(el,Object.assign({width:el.clientWidth,height:el.clientHeight,timeScale:{timeVisible:true,secondsVisible:false,rightOffset:6},crosshair:{mode:0}},themeOpts()));
+  chart.applyOptions(themeOpts());
+  series=chart.addCandlestickSeries(candleOpts());
+  renderedCursor=-1;
+}
+function levelDefs(t){return[
+  {k:'entry',title:'ENTRY',price:num(t.entry),color:css('--info')},
+  {k:'sl',title:'SL',price:num(t.stop_loss),color:css('--sell')},
+  {k:'tp1',title:'TP1',price:num(t.tp1),color:css('--buy')},
+  {k:'tp2',title:'TP2',price:num(t.tp2),color:css('--buy')},
+  {k:'tp3',title:'TP3',price:num(t.tp3),color:css('--buy')}]}
+function clearLevels(){Object.keys(levelSeries).forEach(function(k){levelSeries[k].forEach(function(s){try{chart.removeSeries(s)}catch(e){}})});levelSeries={}}
+function rebuildLevels(){clearLevels()}
+
+/* Normalise les trades renvoyés par le moteur (ms → s) */
+function normTrades(list){return(list||[]).map(function(t,i){
+  var ts=sec(t.timestamp!=null?t.timestamp:t.date&&Date.parse(t.date));
+  var ex=t.exit_at!=null?sec(t.exit_at):null;
+  return Object.assign({},t,{_i:i,_ts:ts,_ex:ex,_res:String(t.result||'').toLowerCase()});
+}).filter(function(t){return t._ts!=null}).sort(function(a,b){return a._ts-b._ts})}
+function normRejects(list){return(list||[]).map(function(r){return Object.assign({},r,{_ts:sec(r.t)})}).filter(function(r){return r._ts!=null})}
+
+function tradeState(t,vis){
+  if(t._ts>vis)return'wait';
+  if(t._ex!=null&&t._ex<=vis)return'done';
+  return'run'}
+function resultInfo(t,vis){
+  var s=tradeState(t,vis);
+  if(s==='wait')return{txt:'À VENIR',cls:'wait'};
+  if(s==='run')return{txt:'EN COURS',cls:'run'};
+  var r=t._res;
+  if(r==='sl')return{txt:'SL TOUCHÉ',cls:'loss'};
+  if(r==='tp1'||r==='tp2'||r==='tp3')return{txt:r.toUpperCase()+' ATTEINT',cls:'win'};
+  return{txt:(r||'CLÔTURÉ').toUpperCase(),cls:'wait'}}
+
+/* Trace (ou met à jour) les segments Entry/SL/TP de chaque trade démarré ; le trade actif a des libellés d'axe */
+function drawLevels(vis){
+  var started=simTrades.filter(function(t){return t._ts<=vis});
+  var show=started.slice(-6);
+  var keep={};
+  show.forEach(function(t){
+    var isActive=tradeState(t,vis)==='run';
+    var t0=nextChartTime(t._ts);if(t0==null)return;
+    var endTs=t._ex!=null?Math.min(t._ex,vis):vis;
+    var t1=nextChartTime(Math.max(endTs,t._ts));if(t1==null)t1=t0;
+    var key=t._i+(isActive?'a':'p');keep[key]=1;
+    var defs=levelDefs(t);
+    if(!levelSeries[key]){
+      levelSeries[key]=defs.map(function(d){
+        if(d.price==null)return null;
+        return chart.addLineSeries({color:d.color,lineWidth:d.k==='entry'?2:1,lineStyle:d.k==='entry'?0:2,lastValueVisible:isActive,priceLineVisible:false,crosshairMarkerVisible:false,title:isActive?d.title:'',autoscaleInfoProvider:isActive?undefined:function(){return null}});
+      });
+    }
+    levelSeries[key].forEach(function(s,i){if(!s)return;var p=defs[i].price;var pts=t1>t0?[{time:t0,value:p},{time:t1,value:p}]:[{time:t0,value:p}];s.setData(pts)});
+  });
+  Object.keys(levelSeries).forEach(function(k){if(!keep[k]){levelSeries[k].forEach(function(s){if(s)try{chart.removeSeries(s)}catch(e){}});delete levelSeries[k]}});
+  /* lignes d'axe pour le trade actif (visibles même hors de la fenêtre temporelle) */
+  priceLines.forEach(function(x){try{series.removePriceLine(x)}catch(e){}});priceLines=[];
+  var act=started.filter(function(t){return tradeState(t,vis)==='run'}).pop();
+  activeIdx=act?act._i:-1;
+  return act||null}
+
+function draw(){
+  if(!bars.length)return;
+  if(cursor===renderedCursor+1&&renderedCursor>=0){var nc=bars[cursor];series.update({time:Math.floor(nc.t/1000),open:nc.o,high:nc.h,low:nc.l,close:nc.c})}
+  else if(cursor!==renderedCursor){series.setData(bars.slice(0,cursor+1).map(function(c){return{time:Math.floor(c.t/1000),open:c.o,high:c.h,low:c.l,close:c.c}}))}
+  renderedCursor=cursor;
+  var vis=bars[cursor].t/1000;
+  var marks=simTrades.filter(function(t){return t._ts<=vis&&nextChartTime(t._ts)!==null}).map(function(t){
+    var ri=resultInfo(t,vis);
+    return{time:nextChartTime(t._ts),position:t.direction==='BUY'?'belowBar':'aboveBar',color:t.direction==='BUY'?css('--buy'):css('--sell'),shape:t.direction==='BUY'?'arrowUp':'arrowDown',text:t.direction+' '+(t.score||'')+' · '+ri.txt}})
+    .concat(simRejects.filter(function(r){return r._ts<=vis&&nextChartTime(r._ts)!==null}).map(function(r){return{time:nextChartTime(r._ts),position:r.direction==='BUY'?'belowBar':'aboveBar',color:css('--faint'),shape:'circle',text:'REJET '+r.direction+' '+r.score}}));
+  marks.sort(function(a,b){return a.time-b.time});
+  if(series.setMarkers)series.setMarkers(marks);
+  var act=drawLevels(vis);
+  renderTable(vis);renderHud(act,vis);
+  $('slider').value=cursor;$('date').textContent=fmt(bars[cursor].t/1000);$('count').textContent=(cursor+1)+' / '+bars.length+' bougies';
+  $('chartmeta').textContent=bars.length+' bougies · '+$('tf').value+' · '+$('symbol').value;
+}
+
+function renderTable(vis){
+  $('tradesbody').innerHTML=simTrades.map(function(t){
+    var ri=resultInfo(t,vis);
+    return '<tr class="trade" data-i="'+t._i+'"><td class="mono">'+fmtMs(t._ts*1000)+'</td><td><span class="dir '+t.direction+'">'+t.direction+'</span></td><td class="mono">'+(t.score!=null?t.score:'—')+'</td><td class="mono">'+px(t.entry)+'</td><td class="mono lv-sl">'+px(t.stop_loss)+'</td><td class="mono lv-tp">'+[t.tp1,t.tp2,t.tp3].map(px).join(' / ')+'</td><td><span class="res '+ri.cls+'">'+ri.txt+'</span></td></tr>'}).join('')
+    ||'<tr><td colspan="7" class="muted" style="padding:14px">Aucun signal validé sur la période calculée.</td></tr>'}
+$('tradesbody').addEventListener('click',function(e){var tr=e.target.closest('tr.trade');if(!tr)return;var t=simTrades.filter(function(x){return String(x._i)===tr.dataset.i})[0];if(t)jumpToTrade(t,true)});
+
+/* ===== Contrôle de cohérence + visibilité des niveaux ===== */
+function checkTradeData(t){
+  var issues=[],e=num(t.entry),sl=num(t.stop_loss),tp=[num(t.tp1),num(t.tp2),num(t.tp3)];
+  if(e==null)issues.push('entrée absente');
+  if(sl==null)issues.push('SL absent');
+  if(tp[0]==null&&tp[1]==null&&tp[2]==null)issues.push('aucun TP');
+  if(e!=null&&sl!=null){
+    var buy=t.direction==='BUY';
+    if(buy&&!(sl<e))issues.push('SL au-dessus de l’entrée (BUY)');
+    if(!buy&&!(sl>e))issues.push('SL sous l’entrée (SELL)');
+    var prev=e;tp.forEach(function(v,i){if(v==null)return;if(buy?v<=prev:v>=prev)issues.push('TP'+(i+1)+' du mauvais côté / mal ordonné');prev=v});
+  }
+  if(barIndexAtOrAfter(t._ts)<0)issues.push('trade hors des bougies chargées');
+  return issues}
+function visibleLevels(t){
+  /* coordonnées réelles dans le panneau : le niveau est « sur le graphique » s'il tombe dans la hauteur visible */
+  var h=$('chart').clientHeight-30,out=[];
+  levelDefs(t).forEach(function(d){if(d.price==null)return;var y=series.priceToCoordinate(d.price);out.push({title:d.title,ok:y!=null&&y>=0&&y<=h})});
+  return out}
+function runCheck(t){
+  var data=checkTradeData(t);
+  requestAnimationFrame(function(){requestAnimationFrame(function(){
+    var vl=visibleLevels(t),miss=vl.filter(function(v){return!v.ok}).map(function(v){return v.title});
+    checkSummary={trade:t,data:data,visible:vl,missing:miss};renderCheck()})})}
+function renderCheck(){
+  var el=$('check');if(!simTrades.length){el.classList.remove('on');return}
+  var all=simTrades.map(function(t){return{t:t,i:checkTradeData(t)}}),bad=all.filter(function(x){return x.i.length});
+  var html='<h3>Contrôle SL / TP '+(bad.length?'<span class="badge bad">'+bad.length+' ANOMALIE'+(bad.length>1?'S':'')+'</span>':'<span class="badge ok">OK</span>')+'</h3>';
+  html+='<div>'+(all.length-bad.length)+' / '+all.length+' trade(s) avec niveaux cohérents (SL du bon côté, TP ordonnés, trade présent dans les bougies chargées).</div>';
+  if(checkSummary){var c=checkSummary,t=c.trade;
+    html+='<div style="margin-top:8px"><b>Trade affiché · '+t.direction+' '+fmtMs(t._ts*1000)+'</b> — '+(c.missing.length?'<span style="color:var(--warn)">hors cadre : '+c.missing.join(', ')+' (zoome ou dézoome l’axe des prix)</span>':'<span style="color:var(--buy)">ENTRY, SL et TP tous visibles sur le graphique ✓</span>')+'</div>'}
+  if(bad.length){html+='<ul>'+bad.slice(0,6).map(function(x){return'<li>'+fmtMs(x.t._ts*1000)+' '+x.t.direction+' : '+x.i.join(' ; ')+'</li>'}).join('')+'</ul>'}
+  el.classList.add('on');el.innerHTML=html}
+function renderHud(act,vis){
+  var h=$('hud');
+  if(!act){h.classList.remove('on');h.innerHTML='';return}
+  var ok=checkSummary&&checkSummary.trade._i===act._i?checkSummary.missing.length===0:null;
+  h.classList.add('on');
+  h.innerHTML='<span class="pill '+(act.direction==='BUY'?'buy':'sell')+'">'+act.direction+' · '+px(act.entry)+'</span><span class="pill sell">SL '+px(act.stop_loss)+'</span><span class="pill ok">TP1 '+px(act.tp1)+'</span><span class="pill ok">TP2 '+px(act.tp2)+'</span><span class="pill ok">TP3 '+px(act.tp3)+'</span>'+(ok==null?'':'<span class="pill '+(ok?'ok':'bad')+'">'+(ok?'NIVEAUX VISIBLES ✓':'NIVEAU HORS CADRE')+'</span>')}
+
+function jumpToTrade(t,verify){
+  stop();var i=barIndexAtOrAfter(t._ts);if(i<0){say('Ce trade est hors des bougies chargées.');return}
+  var ei=t._ex!=null?barIndexAtOrAfter(t._ex):-1,target=i+8;if(ei>i)target=Math.min(target,Math.max(i+1,ei-1));cursor=Math.min(bars.length-1,target);renderedCursor=-1;draw();
+  chart.timeScale().setVisibleLogicalRange({from:Math.max(0,cursor-90),to:cursor+14});
+  if(verify)runCheck(t);
+  $('chart').scrollIntoView({behavior:'smooth',block:'center'})}
+
+function step(n){cursor=Math.max(0,Math.min(bars.length-1,cursor+n));draw();if(cursor===bars.length-1)stop();
+  if(activeIdx>=0&&(!checkSummary||checkSummary.trade._i!==activeIdx)){var t=simTrades.filter(function(x){return x._i===activeIdx})[0];if(t)runCheck(t)}}
+function loop(){if(!timer)return;step(1);if(cursor<bars.length-1){timer=setTimeout(loop,Math.max(40,700/Number($('speed').value)))}else stop()}
+
+$('load').onclick=async function(){stop();
+  if(!token){say('Session absente. Connecte-toi d’abord sur Lucide, puis reviens sur cette page.');return}
+  var a=Date.parse($('from').value+'T00:00:00Z'),b=Date.parse($('to').value+'T23:59:59Z');
+  if(!Number.isFinite(a)||!Number.isFinite(b)||b<=a){say('Choisis une période valide.');return}
+  say('Chargement des bougies historiques…');$('load').disabled=true;
+  try{
+    var url='/api/admin/backtest/replay-data?symbol='+encodeURIComponent($('symbol').value)+'&timeframe='+encodeURIComponent($('tf').value)+'&from='+a+'&to='+b;
+    var res=await fetch(url,{headers:{Authorization:'Bearer '+token}}),data=await res.json();
+    if(!res.ok)throw Error(data.error||('Erreur '+res.status));
+    bars=data.bars||[];cursor=0;simTrades=[];simRejects=[];checkSummary=null;$('check').classList.remove('on');
+    chartInit();series.setData([]);draw();chart.timeScale().fitContent();
+    $('playback').hidden=false;$('slider').max=bars.length-1;$('simulate').disabled=false;
+    $('bars').textContent=bars.length.toLocaleString('fr-FR');$('unit').textContent=$('tf').value;
+    $('start').textContent=fmt(bars[0].t/1000);$('end').textContent=fmt(bars[bars.length-1].t/1000);
+    $('charttitle').textContent=$('symbol').value+' · '+$('tf').value;
+    say('Historique chargé. Le replay commence à la première bougie.');
+  }catch(e){say(e.message)}finally{$('load').disabled=false}};
+$('play').onclick=function(){if(!bars.length)return;if(timer){stop();return}if(cursor>=bars.length-1)cursor=0;$('play').textContent='Ⅱ Pause';timer=setTimeout(loop,0)};
+$('next').onclick=function(){stop();step(1)};
+$('prev').onclick=function(){stop();step(-1)};
+$('reset').onclick=function(){stop();cursor=0;draw();chart.timeScale().fitContent()};
+$('slider').oninput=function(){stop();cursor=Number(this.value);draw();chart.timeScale().scrollToRealTime()};
+$('nexttrade').onclick=function(){if(!simTrades.length){say('Lance d’abord le backtest.');return}var vis=bars[cursor].t/1000;var t=simTrades.filter(function(x){return x._ts>vis})[0]||simTrades[0];jumpToTrade(t,true)};
+
+$('simulate').onclick=async function(){
+  if(!token)return say('Session absente.');
+  var days=Math.max(3,Math.ceil((Date.parse($('to').value+'T23:59:59Z')-Date.parse($('from').value+'T00:00:00Z'))/86400000));
+  var cursorBt=104,state=null,final=null,guard=0;
+  $('simulate').disabled=true;$('simstatus').textContent='Calcul du moteur Origin et de la validation M15…';
+  try{
+    do{
+      var payload={symbol:$('symbol').value,profile:'adaptive',days:days,startAt:Date.parse($('from').value+'T00:00:00Z'),endAt:Date.parse($('to').value+'T23:59:59Z'),costAtr:0.04,mode:'technical',cursor:cursorBt};
+      if(state)payload.state=state;
+      var response=await fetch('/api/admin/backtest',{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      var result=await response.json();
+      if(!response.ok)throw Error(result.error||('Erreur '+response.status));
+      if(result.partial){cursorBt=result.cursor;state=result.state;$('simstatus').textContent='Simulation en cours : '+result.progress+' %'}else{final=result;break}
+      if(++guard>1600)throw Error('Limite de sécurité atteinte : vérifie la couverture des historiques et relance avec une période plus courte.')
+    }while(true);
+    simTrades=normTrades(final.trades);simRejects=normRejects(final.rejection_events);
+    var L=function(v){return Number(v||0).toLocaleString('fr-FR')};
+    $('decisions').textContent=L(final.decisions);$('setups').textContent=L(final.setups);$('originreject').textContent=L(final.origin_rejected);$('maturityreject').textContent=L(final.anti_false_movement_rejected);
+    var met=final.metrics||{};
+    $('winrate').textContent=met.win_rate==null?'—':met.win_rate+' %';$('pf').textContent=met.profit_factor==null?'—':met.profit_factor;
+    $('expectancy').textContent=met.expectancy_r==null?'—':met.expectancy_r+' R';
+    $('totalr').textContent=met.total_r==null?'—':met.total_r+' R';$('totalr').className=met.total_r>0?'pos':met.total_r<0?'neg':'';
+    $('simcount').textContent=simTrades.length+' trades · '+simRejects.length+' rejets';
+    $('simstatus').textContent='Simulation terminée · couverture '+(final.coverage_start||'—')+' → '+(final.coverage_end||'—')+(final.coverage_complete?' · complète':' · à vérifier');
+    clearLevels();renderedCursor=-1;
+    if(simTrades.length){
+      /* se positionne sur le 1er trade et vérifie que Entry/SL/TP sortent bien sur le graphique */
+      jumpToTrade(simTrades[0],true);
+      $('simstatus').textContent+=' · niveaux SL/TP contrôlés';
+    }else{checkSummary=null;draw();renderCheck()}
+  }catch(e){$('simstatus').textContent='Simulation interrompue : '+e.message}
+  finally{$('simulate').disabled=false}};
+
+window.addEventListener('resize',function(){if(chart)chart.applyOptions({width:$('chart').clientWidth,height:$('chart').clientHeight})});
+})();
+</script>
+</body></html>
