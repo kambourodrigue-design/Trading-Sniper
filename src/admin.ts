@@ -191,11 +191,23 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
     if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to <= from) return err("Période historique invalide.");
     const firstMonth = new Date(from).toISOString().slice(0, 7);
     const lastMonth = new Date(to).toISOString().slice(0, 7);
-    const rows = await env.DB.prepare("SELECT bars FROM backtest_candles WHERE symbol = ? AND timeframe = ? AND month >= ? AND month <= ? ORDER BY month").bind(symbol, timeframe, firstMonth, lastMonth).all<{bars:string}>();
-    const bars = rows.results.flatMap(row => JSON.parse(row.bars) as Candle[]).filter(c => c.t >= from && c.t <= to).sort((a,b) => a.t-b.t);
-    if (!bars.length) return err("Aucune bougie importée sur cette période et cette unité de temps. Vérifie l'import CSV dans Admin > Backtest.", 404);
-    if (bars.length > 6000) return err(`La période contient ${bars.length} bougies. Réduis la période à 6 000 bougies maximum pour le replay.`, 413);
-    return json({ symbol, timeframe, bars, count: bars.length, from: bars[0].t, to: bars[bars.length-1].t, source: "D1 importé" });
+    const offset = Math.max(0, Math.floor(Number(u.searchParams.get("offset") ?? 0)));
+    const limit = Math.max(100, Math.min(5000, Math.floor(Number(u.searchParams.get("limit") ?? 5000))));
+    const rows = await env.DB.prepare("SELECT month, bars, count FROM backtest_candles WHERE symbol = ? AND timeframe = ? AND month >= ? AND month <= ? ORDER BY month").bind(symbol, timeframe, firstMonth, lastMonth).all<{month:string;bars:string;count:number}>();
+    const page: Candle[] = []; let skip = offset, hasMore = false;
+    for (let i=0; i<rows.results.length; i++) {
+      const row = rows.results[i];
+      const boundary = row.month === firstMonth || row.month === lastMonth;
+      const monthCount = boundary ? -1 : Number(row.count ?? 0);
+      if (monthCount >= 0 && skip >= monthCount) { skip -= monthCount; continue; }
+      const monthBars = (JSON.parse(row.bars) as Candle[]).filter(c => c.t >= from && c.t <= to);
+      if (skip >= monthBars.length) { skip -= monthBars.length; continue; }
+      const part = monthBars.slice(skip, skip + (limit-page.length));
+      page.push(...part); skip = 0;
+      if (page.length >= limit) { hasMore = part.length < monthBars.length || i < rows.results.length-1; break; }
+    }
+    if (!page.length) return err("Aucune bougie importée sur cette période et cette unité de temps. Prépare d'abord l'historique de ce marché.", 404);
+    return json({ symbol, timeframe, bars: page, count: page.length, offset, next_offset: hasMore ? offset + page.length : null, from: page[0].t, to: page[page.length-1].t, source: "D1 importé" });
   }
   if (pathname === "/api/admin/backtest/data" && m === "POST") {
     const b = await req.json<{symbol?:string;timeframe?:string;bars?:Array<{t:number;o:number;h:number;l:number;c:number}>}>();
@@ -226,7 +238,7 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
     const profileName = String(b.profile ?? "adaptive");
     if (!cfg) return err("Actif inconnu.");
     if (!PROFILES[profileName]) return err("Profil invalide.");
-    const days = Math.max(3, Math.min(730, Math.floor(Number(b.days ?? 7))));
+    const days = Math.max(3, Math.min(1095, Math.floor(Number(b.days ?? 7))));
     const costAtr = Math.max(0, Math.min(0.2, Number(b.costAtr ?? 0.04)));
     const mode = ["technical", "news_filter", "fundamental"].includes(String(b.mode)) ? String(b.mode) : "technical";
     const rawEvents = Array.isArray(b.events) ? b.events.slice(0, 2000) : [];
@@ -249,7 +261,7 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
     const fetcher = async (src: Src, iv: "1h" | "4h" | "1d", start: number) => src.p === "biquote" ? biquoteCandles(src, iv, start, nowMs) : yahooCandles(src, iv, start, nowMs);
     // Charger la période demandée + marge D1 pour le warm-up (205 bougies).
     // La marge évite de charger systématiquement 2 ans pour un test de 30 jours.
-    const historyDays = Math.min(1000, days + 220);
+    const historyDays = Math.min(1315, days + 220);
     const historyFromMonth = new Date((requestedStart ?? (nowMs - historyDays * D)) - 220 * D).toISOString().slice(0,7);
     const historyToMonth = new Date(requestedEnd ?? nowMs).toISOString().slice(0,7);
     const stored = await env.DB.prepare("SELECT timeframe, bars FROM backtest_candles WHERE symbol = ? AND timeframe IN ('1H','4H','1D') AND month >= ? AND month <= ? ORDER BY month").bind(cfg.symbol, historyFromMonth, historyToMonth).all<{timeframe:string;bars:string}>();
@@ -354,13 +366,10 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
         an.m15.displacement ? { dir: an.m15.displacement.dir, barsAgo: an.m15.displacement.barsAgo } : null,
         t,
       );
-      if (!entryValidation.allowed) {
-        maturityRejected++;
-        const reason = entryValidation.reason || "Validation anti-faux-mouvement refusée";
-        rejectionReasons[reason] = (rejectionReasons[reason] ?? 0) + 1;
-        if (rejectionEvents.length < 500) rejectionEvents.push({ t, direction: best.dir, score: best.score, reason });
-        continue;
-      }
+      // Confirmation informative uniquement : elle ne filtre jamais un setup accepté par Origin.
+      // Le compteur historique est conservé pour compatibilité de l'état du backtest,
+      // mais représente désormais les alertes de confirmation, pas des trades rejetés.
+      if (!entryValidation.allowed) maturityRejected++;
       if (mode === "fundamental" && Math.abs(macro.bias) >= 0.2 && ((macro.bias > 0 && best.dir !== "BUY") || (macro.bias < 0 && best.dir !== "SELL"))) { macroRejected++; continue; }
       const sig: Sig = { id: "bt", symbol: cfg.symbol, direction: best.dir, entry: best.entry, stop_loss: best.sl, tp1: best.tps[0], tp2: best.tps[1], tp3: best.tps[2], tp_reached: 0, created_at: t / 1000 };
       const horizon = t + CFG.expiryHours * H;
@@ -382,7 +391,7 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
       return json({ partial: true, cursor: chunkEnd, progress: Math.round(((chunkEnd - 104) / Math.max(1, h1.length - 1 - 104)) * 100), state: { seq, rejectionEvents, busyUntil, decisions, setups, firstEval, lastEval, newsBlocked, macroRejected, originRejected, maturityRejected, rejectionReasons } });
     }
     const metrics = summarize(seq);
-    return json({ symbol: cfg.symbol, profile: profileName, mode, source, days, events_loaded: events.length, news_blocked_decisions: newsBlocked, macro_direction_rejections: macroRejected, origin_rejected: originRejected, anti_false_movement_rejected: maturityRejected, rejection_reasons: Object.entries(rejectionReasons).sort((a,b)=>b[1]-a[1]).map(([reason,count])=>({reason,count})), coverage_start: firstEval ? new Date(firstEval).toISOString() : null, coverage_end: lastEval ? new Date(lastEval).toISOString() : null, requested_start: new Date(from).toISOString(), available_end: new Date(effectiveEnd).toISOString(), coverage_complete: !!firstEval && firstEval <= from + 3 * D && lastEval >= effectiveEnd - 3 * D, decisions, setups, cost_atr: costAtr, metrics, rejection_events: rejectionEvents, trades: seq.map((x) => ({ date: new Date(x.t).toISOString(), timestamp: x.t, exit_at: x.exitAt ?? null, direction: x.direction ?? null, entry: x.entry ?? null, stop_loss: x.sl ?? null, tp1: x.tp1 ?? null, tp2: x.tp2 ?? null, tp3: x.tp3 ?? null, score: x.score ?? null, reasons: x.reasons ?? [], result: x.outcome, cost_r: Math.round(x.costR * 100) / 100 })), note: `${mode === "technical" ? "Mode technique seul : aucun événement économique historique n’est appliqué." : "Mode événementiel : seuls les événements fournis dans le fichier importé sont appliqués. Filtre High avant/après publication ; le mode fondamental ajoute un filtre directionnel sur les surprises actual/prévision disponibles dans les 6 heures. Couverture incomplète ou données manquantes = pas de biais inventé."} Confirmations M15, structure et displacement évalués avec les bougies M15 clôturées. Les sorties TP/SL restent rejouées en H1 pour conserver une comparaison homogène. Ce test ne reproduit pas les révisions de données ni l’exécution IA.` });
+    return json({ symbol: cfg.symbol, profile: profileName, mode, source, days, events_loaded: events.length, news_blocked_decisions: newsBlocked, macro_direction_rejections: macroRejected, origin_rejected: originRejected, anti_false_movement_alerts: maturityRejected, rejection_reasons: Object.entries(rejectionReasons).sort((a,b)=>b[1]-a[1]).map(([reason,count])=>({reason,count})), coverage_start: firstEval ? new Date(firstEval).toISOString() : null, coverage_end: lastEval ? new Date(lastEval).toISOString() : null, requested_start: new Date(from).toISOString(), available_end: new Date(effectiveEnd).toISOString(), coverage_complete: !!firstEval && firstEval <= from + 3 * D && lastEval >= effectiveEnd - 3 * D, decisions, setups, cost_atr: costAtr, metrics, rejection_events: rejectionEvents, trades: seq.map((x) => ({ date: new Date(x.t).toISOString(), timestamp: x.t, exit_at: x.exitAt ?? null, direction: x.direction ?? null, entry: x.entry ?? null, stop_loss: x.sl ?? null, tp1: x.tp1 ?? null, tp2: x.tp2 ?? null, tp3: x.tp3 ?? null, score: x.score ?? null, reasons: x.reasons ?? [], result: x.outcome, cost_r: Math.round(x.costR * 100) / 100 })), note: `${mode === "technical" ? "Mode technique seul : aucun événement économique historique n’est appliqué." : "Mode événementiel : seuls les événements fournis dans le fichier importé sont appliqués. Filtre High avant/après publication ; le mode fondamental ajoute un filtre directionnel sur les surprises actual/prévision disponibles dans les 6 heures. Couverture incomplète ou données manquantes = pas de biais inventé."} Confirmation anti-faux-mouvement informative et non bloquante : les setups acceptés par Origin restent inclus, avec alertes M15 séparées. Structure et displacement sont évalués avec les bougies M15 clôturées. Les sorties TP/SL restent rejouées en H1 pour conserver une comparaison homogène. Ce test ne reproduit pas les révisions de données ni l’exécution IA.` });
   }
 
   // --- Test des sources de données (BiQuote / Yahoo) ---
