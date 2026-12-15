@@ -1,1 +1,52 @@
-
+name: Lucide - Historique Backtest
+on:
+  workflow_dispatch:
+    inputs:
+      symbol:
+        description: Marché à préparer (un seul actif)
+        required: true
+        type: choice
+        options:
+          - XAUUSD
+          - EURUSD
+          - GBPUSD
+          - USDJPY
+          - USDCAD
+          - USDCHF
+          - AUDUSD
+          - NZDUSD
+          - EURGBP
+          - EURJPY
+          - EURCAD
+          - GBPJPY
+          - GBPCAD
+          - BTCUSDT
+          - ETHUSDT
+      days:
+        description: Nombre de jours historiques (3 ans = 1095)
+        required: true
+        default: "1095"
+        type: choice
+        options: ["365", "730", "1095"]
+permissions:
+  contents: read
+jobs:
+  download-and-import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download free history (Dukascopy / Binance)
+        run: |
+          python scripts/download_history.py --symbols "${{ inputs.symbol }}" --days "$(( ${{ inputs.days }} + 220 ))" --out ./historical
+      - name: Import monthly candles to Lucide D1
+        env:
+          HISTORY_INGEST_TOKEN: ${{ secrets.HISTORY_INGEST_TOKEN }}
+          WORKER_URL: https://trading-sniper.trading-snipersignal.workers.dev
+        run: |
+          python scripts/import_history_to_worker.py --symbol "${{ inputs.symbol }}" --minimum-days "${{ inputs.days }}" --history-dir ./historical
