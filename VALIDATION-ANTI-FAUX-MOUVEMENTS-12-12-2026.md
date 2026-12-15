@@ -41,3 +41,14 @@ Chaque analyse ajoute une gate `validation anti-faux-mouvement` à `analysis_log
 
 ## Déploiement
 Remplacer `src/engine/run.ts`, ajouter `src/engine/entry-validation.ts`, puis déployer le Worker. Aucune migration D1 n'est nécessaire. Conserver les bindings D1 et KV existants.
+
+## Ajout — Confirmation de bougie M15 (13 décembre 2026)
+La couche indépendante exige désormais, en plus du chemin de maturité déjà requis, une figure directionnelle sur la dernière bougie M15 clôturée :
+- BUY : Pin Bar haussier (mèche basse >= 2 fois le corps, mèche haute <= corps, clôture dans le tiers supérieur) OU Englobante haussière (corps haussier englobant le corps baissier précédent).
+- SELL : règles symétriques pour Pin Bar baissier OU Englobante baissière.
+- La bougie M15 encore en formation est exclue en vérifiant son horodatage d'ouverture + 15 minutes <= heure courante.
+- Une figure absente ou opposée au sens du signal bloque la publication et la raison est journalisée dans la gate de validation.
+- Cette confirmation n'est pas un déclencheur autonome : le chemin sweep + shift ou MSS + displacement reste obligatoire selon le régime.
+- Aucun changement des règles evaluate()/Origin, de Shadow, du suivi des signaux ouverts ou du schéma D1. Aucun SQL supplémentaire n'est requis.
+
+Limite connue : cette version valide la figure sur la dernière bougie M15 clôturée et la combine aux confirmations de structure existantes ; elle ne prétend pas mesurer le spread réel ni garantir à elle seule que la figure se situe exactement sur un POI institutionnel.
