@@ -170,11 +170,11 @@ async function analyzeOne(env: Env, s0: SymbolCfg, now: number, cal: { ok: boole
     now,
   );
   let status = "rejected", note = best.gates.filter((g) => !g.ok).map((g) => g.name).join(", ") || "—";
-  if (best.passed && !entryValidation.allowed) note = `validation anti-faux-mouvement : ${entryValidation.reason}`;
+  if (best.passed) note = `Origin validé ; confirmation indépendante : ${entryValidation.reason}`;
   let aiLog: Record<string, unknown> | null = null;
 
   // Chemin 1 : setup détecté par les règles, validé par les IA
-  if (best.passed && entryValidation.allowed) {
+  if (best.passed) {
     if (env.AUTONOMOUS_ONLY === "true" || env.HYBRID_GPT === "true" || configuredAIs(env).length === 0) {
       // Mode autonome ou hybride : les règles gardent la main ; l’IA configurée ne fournit qu’un second avis facultatif.
       try {
@@ -233,7 +233,7 @@ async function analyzeOne(env: Env, s0: SymbolCfg, now: number, cal: { ok: boole
   // Le second avis IA facultatif du chemin hybride ci-dessus reste intégré à Origin.
 
   await env.DB.prepare("INSERT INTO analysis_log (symbol, ts, status, dir, score, gates, ai, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(s.symbol, Math.floor(now / 1000), status, best.dir, best.score, JSON.stringify([...best.gates, { name: "validation anti-faux-mouvement", ok: entryValidation.allowed, detail: entryValidation.reason }]), aiLog ? JSON.stringify(aiLog) : null, `${note} · validation : ${entryValidation.reason} · voie : ${entryValidation.path} · ${regimeObservation} · données : ${bundle.source} · ${dxyText}`.slice(0, 900)).run();
+    .bind(s.symbol, Math.floor(now / 1000), status, best.dir, best.score, JSON.stringify([...best.gates, { name: "observation anti-faux-mouvement (non bloquante)", ok: true, detail: `${entryValidation.allowed ? "confirmation positive" : "alerte / confirmation absente"} : ${entryValidation.reason}` }]), aiLog ? JSON.stringify(aiLog) : null, `${note} · confirmation indépendante : ${entryValidation.reason} · voie : ${entryValidation.path} · ${regimeObservation} · données : ${bundle.source} · ${dxyText}`.slice(0, 900)).run();
   await env.DB.prepare("INSERT INTO analysis_state (symbol, last_hour) VALUES (?, ?) ON CONFLICT(symbol) DO UPDATE SET last_hour = excluded.last_hour")
     .bind(s.symbol, Math.floor(now / HOUR)).run();
   return { symbol: s.symbol, status, score: best.score, note };
