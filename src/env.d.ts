@@ -6,6 +6,7 @@ declare global {
     CACHE: KVNamespace;
     JWT_SECRET: string;
     ADMIN_EMAILS: string;
+    HISTORY_INGEST_TOKEN?: string;
     AUTONOMOUS_ONLY?: string;    // true : mode autonome strict ; false : autorise la couche IA hybride
     HYBRID_GPT?: string;       // true : OpenAI (prioritaire) ou DeepSeek donne un second avis sans bloquer le moteur autonome
     // IA facultatives : le moteur de règles et le filtre macro fonctionnent sans clé IA payante.

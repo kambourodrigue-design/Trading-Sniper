@@ -30,7 +30,7 @@ export default {
     const { pathname } = url;
 
     if (req.method === "OPTIONS") {
-      return new Response(null, { headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS", "access-control-allow-headers": "content-type,authorization" } });
+      return new Response(null, { headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS", "access-control-allow-headers": "content-type,authorization,x-history-token" } });
     }
 
     try {
@@ -43,6 +43,33 @@ export default {
       try { await env.CACHE.get("__lucide_health_check__"); checks.kv = "ok"; } catch (e) { console.error("health KV", e); }
       const ok = checks.d1 === "ok" && checks.kv === "ok";
       return json({ status: ok ? "ok" : "degraded", checks, timestamp: new Date().toISOString() }, ok ? 200 : 503);
+    }
+
+    // Ingestion sécurisée des historiques depuis GitHub Actions. Ne touche pas aux règles Origin/Shadow.
+    if (pathname === "/api/internal/backtest/import" && req.method === "POST") {
+      const expected = env.HISTORY_INGEST_TOKEN;
+      const supplied = req.headers.get("x-history-token");
+      if (!expected || !supplied || supplied !== expected) return err("Accès ingestion refusé.", 401);
+      const body = await req.json<{symbol?:string;timeframe?:string;bars?:Array<{t:number;o:number;h:number;l:number;c:number}>}>().catch(() => ({} as {symbol?:string;timeframe?:string;bars?:Array<{t:number;o:number;h:number;l:number;c:number}>}));
+      const symbol = String(body.symbol ?? "").toUpperCase();
+      const timeframe = String(body.timeframe ?? "").toUpperCase();
+      if (!SYMBOLS.some(x => x.symbol === symbol)) return err("Marché non reconnu.");
+      if (!["M15","1H","4H","1D"].includes(timeframe)) return err("Unité historique non autorisée.");
+      if (!Array.isArray(body.bars) || body.bars.length < 1 || body.bars.length > 1000) return err("Lot invalide : 1 à 1 000 bougies attendues.");
+      const valid = body.bars.filter(x => Number.isSafeInteger(x.t) && x.t >= 946684800000 && x.t <= 4102444800000 && [x.o,x.h,x.l,x.c].every(Number.isFinite) && x.h >= Math.max(x.o,x.c,x.l) && x.l <= Math.min(x.o,x.c));
+      if (valid.length !== body.bars.length) return err("Bougies OHLC invalides.");
+      const months = new Map<string, typeof valid>();
+      for (const bar of valid) { const month = new Date(bar.t).toISOString().slice(0,7); const list = months.get(month) ?? []; list.push(bar); months.set(month,list); }
+      const stamp = Math.floor(Date.now()/1000);
+      for (const [month,incoming] of months) {
+        const old = await env.DB.prepare("SELECT bars FROM backtest_candles WHERE symbol = ? AND timeframe = ? AND month = ?").bind(symbol,timeframe,month).first<{bars:string}>();
+        const map = new Map<number, typeof valid[number]>();
+        if (old?.bars) for (const item of JSON.parse(old.bars) as typeof valid) map.set(item.t,item);
+        for (const item of incoming) map.set(item.t,item);
+        const merged = [...map.values()].sort((a,b)=>a.t-b.t);
+        await env.DB.prepare("INSERT INTO backtest_candles(symbol,timeframe,month,bars,count,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(symbol,timeframe,month) DO UPDATE SET bars=excluded.bars,count=excluded.count,updated_at=excluded.updated_at").bind(symbol,timeframe,month,JSON.stringify(merged),merged.length,stamp).run();
+      }
+      return json({ok:true,symbol,timeframe,imported:valid.length,months:months.size});
     }
 
     const adminRes = await handleAdmin(req, env, ctx, pathname);
