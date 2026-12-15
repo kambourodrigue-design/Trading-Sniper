@@ -137,7 +137,6 @@ tbody tr.trade:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
 .res{font-weight:800;font-size:11px;letter-spacing:.06em}
 .res.win{color:var(--buy)}.res.loss{color:var(--sell)}.res.run{color:var(--info)}.res.wait{color:var(--faint)}
 .lv-sl{color:var(--sell)}.lv-tp{color:var(--buy)}
-.reasons{margin-top:16px;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:var(--inset);display:none}.reasons.on{display:block}.reasons h3{margin:0 0 10px;font:600 14px 'Space Grotesk',Inter,sans-serif}.rrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;margin:8px 0;font-size:12px}.rrow .bar{grid-column:1/-1;height:5px;border-radius:9px;background:var(--line);overflow:hidden}.rrow .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2))}.rrow span.mono{color:var(--muted)}.hint{margin-top:10px;font-size:12px;color:var(--muted)}
 .notice{font-size:12px;line-height:1.7;color:var(--muted);border-left:3px solid var(--accent)}
 .notice b{color:var(--ink)}
 
@@ -162,6 +161,7 @@ tbody tr.trade:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
     <label class="field">Unité<select id="tf"><option value="M15">M15</option><option value="1H" selected>H1</option><option value="4H">H4</option><option value="1D">D1</option></select></label>
     <label class="field">Début UTC<input id="from" type="date"></label>
     <label class="field">Fin UTC<input id="to" type="date"></label>
+    <div class="field">Période rapide<button id="threeYears" class="btn sm" type="button">3 dernières années</button></div>
     <div class="field wide">Historique<button id="load" class="btn primary" type="button">Charger le replay</button></div>
     <div class="field wide">Simulation Origin<button id="simulate" class="btn" type="button" disabled>Lancer le backtest</button></div>
   </div>
@@ -184,12 +184,11 @@ tbody tr.trade:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
   <div class="heading"><div><div class="eyebrow">Moteur</div><h2>Résultats du moteur Origin</h2><div class="muted" id="simstatus">Aucune simulation calculée.</div></div><strong id="simcount" class="mono">—</strong></div>
   <div class="stats">
     <div class="stat"><small>Décisions analysées</small><b id="decisions">—</b></div><div class="stat"><small>Signaux validés</small><b id="setups">—</b></div>
-    <div class="stat"><small>Rejets Origin</small><b id="originreject">—</b></div><div class="stat"><small>Rejets anti-faux-mouvements</small><b id="maturityreject">—</b></div>
+    <div class="stat"><small>Rejets Origin</small><b id="originreject">—</b></div><div class="stat"><small>Alertes anti-faux-mouvements (non bloquantes)</small><b id="maturityreject">—</b></div>
     <div class="stat"><small>Win rate</small><b id="winrate">—</b></div><div class="stat"><small>Profit Factor</small><b id="pf">—</b></div>
     <div class="stat"><small>Expectancy</small><b id="expectancy">—</b></div><div class="stat"><small>Résultat net</small><b id="totalr">—</b></div>
   </div>
   <div class="tablewrap"><table><thead><tr><th>Date UTC</th><th>Direction</th><th>Score</th><th>Entrée</th><th>SL</th><th>TP1 / TP2 / TP3</th><th>Résultat</th></tr></thead><tbody id="tradesbody"><tr><td colspan="7" class="muted" style="padding:14px">Lance le backtest pour afficher les trades Origin. Clique sur une ligne pour voir ses niveaux sur le graphique.</td></tr></tbody></table></div>
-  <div id="reasons" class="reasons"></div>
 </section>
 
 <section class="panel"><div class="stats" style="margin-top:0"><div class="stat"><small>Bougies chargées</small><b id="bars">—</b></div><div class="stat"><small>Unité de temps</small><b id="unit">—</b></div><div class="stat"><small>Début des données</small><b id="start" style="font-size:15px">—</b></div><div class="stat"><small>Fin des données</small><b id="end" style="font-size:15px">—</b></div></div></section>
@@ -200,7 +199,7 @@ tbody tr.trade:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
 <script>
 (function(){'use strict';
 var $=function(x){return document.getElementById(x)},token=null;try{token=localStorage.getItem('lucide_token')}catch(e){}
-var bars=[],cursor=0,timer=null,chart=null,series=null,simTrades=[],simRejects=[],priceLines=[],levelSeries={},renderedCursor=-1,activeIdx=-1,checkSummary=null,simState='idle',loadedTf='';
+var bars=[],cursor=0,timer=null,chart=null,series=null,simTrades=[],simRejects=[],priceLines=[],levelSeries={},renderedCursor=-1,activeIdx=-1,checkSummary=null;
 var root=document.documentElement;
 function say(s){$('status').textContent=s}
 function isoDate(d){return d.toISOString().slice(0,10)}
@@ -208,7 +207,7 @@ var now=new Date(),from=new Date(now.getTime()-30*86400000);$('from').value=isoD
 function fmt(t){return new Date(t*1000).toLocaleString('fr-FR',{timeZone:'UTC',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}
 function fmtMs(ms){return new Date(ms).toLocaleString('fr-FR',{timeZone:'UTC',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}
 /* Le moteur renvoie des millisecondes ; on normalise TOUT en secondes (graphique) */
-function sec(v){var n=Number(v);if(!Number.isFinite(n))return null;return n>1e11?Math.floor(n/1000):Math.floor(n)}
+function sec(v){if(v==null||v==='')return null;var n=typeof v==='string'&&!/^\d+(\.\d+)?$/.test(v.trim())?Date.parse(v):Number(v);if(!Number.isFinite(n))return null;return n>1e11?Math.floor(n/1000):Math.floor(n)}
 function css(v){return getComputedStyle(root).getPropertyValue(v).trim()}
 function num(v){var n=Number(v);return v!=null&&v!==''&&Number.isFinite(n)?n:null}
 function dec(){var p=bars.length?bars[bars.length-1].c:1;return p>=1000?2:p>=100?3:5}
@@ -295,7 +294,11 @@ function drawLevels(vis){
 function draw(){
   if(!bars.length)return;
   if(cursor===renderedCursor+1&&renderedCursor>=0){var nc=bars[cursor];series.update({time:Math.floor(nc.t/1000),open:nc.o,high:nc.h,low:nc.l,close:nc.c})}
-  else if(cursor!==renderedCursor){series.setData(bars.slice(0,cursor+1).map(function(c){return{time:Math.floor(c.t/1000),open:c.o,high:c.h,low:c.l,close:c.c}}))}
+  else if(cursor!==renderedCursor){
+    var candle=bars[cursor],point={time:Math.floor(candle.t/1000),open:candle.o,high:candle.h,low:candle.l,close:candle.c};
+    if(renderedCursor>=0&&cursor===renderedCursor+1)series.update(point);
+    else series.setData(bars.slice(0,cursor+1).map(function(c){return{time:Math.floor(c.t/1000),open:c.o,high:c.h,low:c.l,close:c.c}}));
+  }
   renderedCursor=cursor;
   var vis=bars[cursor].t/1000;
   var marks=simTrades.filter(function(t){return t._ts<=vis&&nextChartTime(t._ts)!==null}).map(function(t){
@@ -307,14 +310,14 @@ function draw(){
   var act=drawLevels(vis);
   renderTable(vis);renderHud(act,vis);
   $('slider').value=cursor;$('date').textContent=fmt(bars[cursor].t/1000);$('count').textContent=(cursor+1)+' / '+bars.length+' bougies';
-  $('chartmeta').textContent=bars.length+' bougies · '+(loadedTf||$('tf').value)+' · '+($('charttitle').dataset.sym||$('symbol').value);
+  $('chartmeta').textContent=bars.length+' bougies · '+$('tf').value+' · '+$('symbol').value;
 }
 
 function renderTable(vis){
   $('tradesbody').innerHTML=simTrades.map(function(t){
     var ri=resultInfo(t,vis);
     return '<tr class="trade" data-i="'+t._i+'"><td class="mono">'+fmtMs(t._ts*1000)+'</td><td><span class="dir '+t.direction+'">'+t.direction+'</span></td><td class="mono">'+(t.score!=null?t.score:'—')+'</td><td class="mono">'+px(t.entry)+'</td><td class="mono lv-sl">'+px(t.stop_loss)+'</td><td class="mono lv-tp">'+[t.tp1,t.tp2,t.tp3].map(px).join(' / ')+'</td><td><span class="res '+ri.cls+'">'+ri.txt+'</span></td></tr>'}).join('')
-    ||'<tr><td colspan="7" class="muted" style="padding:14px">'+(simState==='idle'?'Lance le backtest pour afficher les trades Origin.':simState==='running'?'Simulation en cours… aucun signal validé pour l’instant (voir les compteurs et les motifs de rejet).':'Aucun signal validé sur la période : le moteur Origin a refusé toutes les entrées. Voir les motifs de rejet ci-dessous.')+'</td></tr>'}
+    ||'<tr><td colspan="7" class="muted" style="padding:14px">Aucun signal validé sur la période calculée.</td></tr>'}
 $('tradesbody').addEventListener('click',function(e){var tr=e.target.closest('tr.trade');if(!tr)return;var t=simTrades.filter(function(x){return String(x._i)===tr.dataset.i})[0];if(t)jumpToTrade(t,true)});
 
 /* ===== Contrôle de cohérence + visibilité des niveaux ===== */
@@ -357,14 +360,6 @@ function renderHud(act,vis){
   h.classList.add('on');
   h.innerHTML='<span class="pill '+(act.direction==='BUY'?'buy':'sell')+'">'+act.direction+' · '+px(act.entry)+'</span><span class="pill sell">SL '+px(act.stop_loss)+'</span><span class="pill ok">TP1 '+px(act.tp1)+'</span><span class="pill ok">TP2 '+px(act.tp2)+'</span><span class="pill ok">TP3 '+px(act.tp3)+'</span>'+(ok==null?'':'<span class="pill '+(ok?'ok':'bad')+'">'+(ok?'NIVEAUX VISIBLES ✓':'NIVEAU HORS CADRE')+'</span>')}
 
-function renderReasons(list,decisions,rejected){
-  var el=$('reasons');if(!list||!list.length){el.classList.remove('on');return}
-  var max=list[0].count||1,tot=list.reduce(function(a,x){return a+x.count},0);
-  el.innerHTML='<h3>Pourquoi le moteur refuse les entrées ('+tot.toLocaleString('fr-FR')+' rejets)</h3>'+list.slice(0,8).map(function(r){return'<div class="rrow"><div>'+String(r.reason).replace(/[<>&]/g,'')+'</div><span class="mono">'+r.count.toLocaleString('fr-FR')+' · '+Math.round(100*r.count/tot)+' %</span><div class="bar"><i style="width:'+Math.max(2,Math.round(100*r.count/max))+'%"></i></div></div>'}).join('')+'<div class="hint">Ce sont les conditions qui bloquent le plus souvent. Si une seule domine, c’est elle qui empêche les prises de position.</div>';
-  el.classList.add('on')}
-function reasonsFromState(rr){return Object.keys(rr||{}).map(function(k){return{reason:k,count:rr[k]}}).sort(function(a,b){return b.count-a.count})}
-function liveCounters(st){var L=function(v){return Number(v||0).toLocaleString('fr-FR')};
-  $('decisions').textContent=L(st.decisions);$('setups').textContent=L(st.setups);$('originreject').textContent=L(st.originRejected);$('maturityreject').textContent=L(st.maturityRejected)}
 function jumpToTrade(t,verify){
   stop();var i=barIndexAtOrAfter(t._ts);if(i<0){say('Ce trade est hors des bougies chargées.');return}
   var ei=t._ex!=null?barIndexAtOrAfter(t._ex):-1,target=i+8;if(ei>i)target=Math.min(target,Math.max(i+1,ei-1));cursor=Math.min(bars.length-1,target);renderedCursor=-1;draw();
@@ -376,21 +371,31 @@ function step(n){cursor=Math.max(0,Math.min(bars.length-1,cursor+n));draw();if(c
   if(activeIdx>=0&&(!checkSummary||checkSummary.trade._i!==activeIdx)){var t=simTrades.filter(function(x){return x._i===activeIdx})[0];if(t)runCheck(t)}}
 function loop(){if(!timer)return;step(1);if(cursor<bars.length-1){timer=setTimeout(loop,Math.max(40,700/Number($('speed').value)))}else stop()}
 
+$('threeYears').onclick=function(){var end=new Date();end.setUTCDate(end.getUTCDate()-1);var start=new Date(end);start.setUTCDate(start.getUTCDate()-1094);$('from').value=start.toISOString().slice(0,10);$('to').value=end.toISOString().slice(0,10);say('Période réglée sur les 3 dernières années. Vérifie que l’historique de ce marché a été préparé dans GitHub Actions.');};
+
 $('load').onclick=async function(){stop();
   if(!token){say('Session absente. Connecte-toi d’abord sur Lucide, puis reviens sur cette page.');return}
   var a=Date.parse($('from').value+'T00:00:00Z'),b=Date.parse($('to').value+'T23:59:59Z');
   if(!Number.isFinite(a)||!Number.isFinite(b)||b<=a){say('Choisis une période valide.');return}
   say('Chargement des bougies historiques…');$('load').disabled=true;
   try{
-    var url='/api/admin/backtest/replay-data?symbol='+encodeURIComponent($('symbol').value)+'&timeframe='+encodeURIComponent($('tf').value)+'&from='+a+'&to='+b;
-    var res=await fetch(url,{headers:{Authorization:'Bearer '+token}}),data=await res.json();
-    if(!res.ok)throw Error(data.error||('Erreur '+res.status));
-    bars=data.bars||[];cursor=0;simTrades=[];simRejects=[];checkSummary=null;$('check').classList.remove('on');
-    chartInit();series.setData([]);draw();chart.timeScale().fitContent();
+    var base='/api/admin/backtest/replay-data?symbol='+encodeURIComponent($('symbol').value)+'&timeframe='+encodeURIComponent($('tf').value)+'&from='+a+'&to='+b;
+    bars=[];var offset=0,pageGuard=0;
+    do{
+      var res=await fetch(base+'&offset='+offset+'&limit=5000',{headers:{Authorization:'Bearer '+token}}),data=await res.json();
+      if(!res.ok)throw Error(data.error||('Erreur '+res.status));
+      if(Array.isArray(data.bars))bars=bars.concat(data.bars);
+      offset=data.next_offset==null?null:data.next_offset;
+      $('status').textContent='Chargement du replay : '+bars.length.toLocaleString('fr-FR')+' bougies…';
+      if(++pageGuard>100)throw Error('Pagination historique anormale : arrêt de sécurité.');
+    }while(offset!=null);
+    cursor=0;simTrades=[];simRejects=[];checkSummary=null;$('check').classList.remove('on');
+    if(!bars.length)throw Error('Aucune bougie historique disponible pour cet actif, cette unité de temps et cette période.');
+    chartInit();series.setData([]);renderedCursor=-1;draw();chart.timeScale().fitContent();
     $('playback').hidden=false;$('slider').max=bars.length-1;$('simulate').disabled=false;
     $('bars').textContent=bars.length.toLocaleString('fr-FR');$('unit').textContent=$('tf').value;
     $('start').textContent=fmt(bars[0].t/1000);$('end').textContent=fmt(bars[bars.length-1].t/1000);
-    loadedTf=$('tf').value;$('charttitle').dataset.sym=$('symbol').value;$('charttitle').textContent=$('symbol').value+' · '+loadedTf;
+    $('charttitle').textContent=$('symbol').value+' · '+$('tf').value;
     say('Historique chargé. Le replay commence à la première bougie.');
   }catch(e){say(e.message)}finally{$('load').disabled=false}};
 $('play').onclick=function(){if(!bars.length)return;if(timer){stop();return}if(cursor>=bars.length-1)cursor=0;$('play').textContent='Ⅱ Pause';timer=setTimeout(loop,0)};
@@ -404,7 +409,7 @@ $('simulate').onclick=async function(){
   if(!token)return say('Session absente.');
   var days=Math.max(3,Math.ceil((Date.parse($('to').value+'T23:59:59Z')-Date.parse($('from').value+'T00:00:00Z'))/86400000));
   var cursorBt=104,state=null,final=null,guard=0;
-  $('simulate').disabled=true;simState='running';simTrades=[];simRejects=[];$('reasons').classList.remove('on');$('simstatus').textContent='Calcul du moteur Origin et de la validation M15…';if(bars.length)draw();
+  $('simulate').disabled=true;$('simstatus').textContent='Calcul du moteur Origin et de la validation M15…';
   try{
     do{
       var payload={symbol:$('symbol').value,profile:'adaptive',days:days,startAt:Date.parse($('from').value+'T00:00:00Z'),endAt:Date.parse($('to').value+'T23:59:59Z'),costAtr:0.04,mode:'technical',cursor:cursorBt};
@@ -412,12 +417,12 @@ $('simulate').onclick=async function(){
       var response=await fetch('/api/admin/backtest',{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(payload)});
       var result=await response.json();
       if(!response.ok)throw Error(result.error||('Erreur '+response.status));
-      if(result.partial){cursorBt=result.cursor;state=result.state;liveCounters(state);renderReasons(reasonsFromState(state.rejectionReasons));$('simstatus').textContent='Simulation en cours : '+result.progress+' % · '+(state.seq||[]).length+' trade(s) trouvé(s) · ne quitte pas cette page';$('simcount').textContent=result.progress+' %'}else{final=result;break}
-      if(++guard>1600)throw Error('Limite de sécurité atteinte : vérifie la couverture des historiques et relance avec une période plus courte.')
+      if(result.partial){cursorBt=result.cursor;state=result.state;$('simstatus').textContent='Simulation en cours : '+result.progress+' %'}else{final=result;break}
+      if(++guard>4000)throw Error('Limite de sécurité atteinte : vérifie la couverture des historiques et relance avec une période plus courte.')
     }while(true);
-    simState='done';simTrades=normTrades(final.trades);simRejects=normRejects(final.rejection_events);renderReasons(final.rejection_reasons);
+    simTrades=normTrades(final.trades);simRejects=normRejects(final.rejection_events);
     var L=function(v){return Number(v||0).toLocaleString('fr-FR')};
-    $('decisions').textContent=L(final.decisions);$('setups').textContent=L(final.setups);$('originreject').textContent=L(final.origin_rejected);$('maturityreject').textContent=L(final.anti_false_movement_rejected);
+    $('decisions').textContent=L(final.decisions);$('setups').textContent=L(final.setups);$('originreject').textContent=L(final.origin_rejected);$('maturityreject').textContent=L(final.anti_false_movement_alerts ?? final.anti_false_movement_rejected);
     var met=final.metrics||{};
     $('winrate').textContent=met.win_rate==null?'—':met.win_rate+' %';$('pf').textContent=met.profit_factor==null?'—':met.profit_factor;
     $('expectancy').textContent=met.expectancy_r==null?'—':met.expectancy_r+' R';
@@ -430,7 +435,7 @@ $('simulate').onclick=async function(){
       jumpToTrade(simTrades[0],true);
       $('simstatus').textContent+=' · niveaux SL/TP contrôlés';
     }else{checkSummary=null;draw();renderCheck()}
-  }catch(e){simState='idle';$('simstatus').textContent='Simulation interrompue : '+e.message}
+  }catch(e){$('simstatus').textContent='Simulation interrompue : '+e.message}
   finally{$('simulate').disabled=false}};
 
 window.addEventListener('resize',function(){if(chart)chart.applyOptions({width:$('chart').clientWidth,height:$('chart').clientHeight})});
