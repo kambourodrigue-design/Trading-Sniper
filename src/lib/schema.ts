@@ -35,7 +35,12 @@ export const SCHEMA: string[] = [
   "CREATE TABLE IF NOT EXISTS shadow_telegram_events (event_key TEXT PRIMARY KEY, signal_id TEXT NOT NULL, event_type TEXT NOT NULL, payload TEXT NOT NULL, created_at INTEGER NOT NULL, sent_at INTEGER, FOREIGN KEY(signal_id) REFERENCES shadow_signals(id))",
   "CREATE INDEX IF NOT EXISTS idx_shadow_telegram_pending ON shadow_telegram_events(sent_at,created_at)",
   "CREATE TABLE IF NOT EXISTS v2_adaptive_insights (id TEXT PRIMARY KEY NOT NULL, symbol TEXT NOT NULL, strategy TEXT NOT NULL, status TEXT NOT NULL, trade_count INTEGER NOT NULL DEFAULT 0, total_trades INTEGER NOT NULL DEFAULT 0, train_trades INTEGER NOT NULL DEFAULT 0, holdout_trades INTEGER NOT NULL DEFAULT 0, train_avg_r REAL, holdout_avg_r REAL, recommendation TEXT, updated_at INTEGER NOT NULL, UNIQUE(symbol,strategy))",
-  "CREATE TABLE IF NOT EXISTS origin_adaptive_insights (id TEXT PRIMARY KEY NOT NULL, symbol TEXT NOT NULL, strategy TEXT NOT NULL, status TEXT NOT NULL, trade_count INTEGER NOT NULL DEFAULT 0, total_trades INTEGER NOT NULL DEFAULT 0, train_trades INTEGER NOT NULL DEFAULT 0, holdout_trades INTEGER NOT NULL DEFAULT 0, train_avg_r REAL, holdout_avg_r REAL, recommendation TEXT, updated_at INTEGER NOT NULL, UNIQUE(symbol,strategy))"
+  "CREATE TABLE IF NOT EXISTS origin_adaptive_insights (id TEXT PRIMARY KEY NOT NULL, symbol TEXT NOT NULL, strategy TEXT NOT NULL, status TEXT NOT NULL, trade_count INTEGER NOT NULL DEFAULT 0, total_trades INTEGER NOT NULL DEFAULT 0, train_trades INTEGER NOT NULL DEFAULT 0, holdout_trades INTEGER NOT NULL DEFAULT 0, train_avg_r REAL, holdout_avg_r REAL, recommendation TEXT, updated_at INTEGER NOT NULL, UNIQUE(symbol,strategy))",
+  "CREATE TABLE IF NOT EXISTS market_regime_current (symbol TEXT PRIMARY KEY, regime TEXT NOT NULL, confidence INTEGER NOT NULL DEFAULT 0, direction TEXT, metrics_json TEXT NOT NULL, reasons_json TEXT NOT NULL, observed_at INTEGER NOT NULL, previous_regime TEXT, changed_at INTEGER)",
+  "CREATE INDEX IF NOT EXISTS idx_market_regime_current_changed ON market_regime_current(changed_at DESC)",
+  "CREATE TABLE IF NOT EXISTS market_regime_history (id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT NOT NULL, previous_regime TEXT, regime TEXT NOT NULL, confidence INTEGER NOT NULL DEFAULT 0, direction TEXT, metrics_json TEXT NOT NULL, reasons_json TEXT NOT NULL, observed_at INTEGER NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS idx_market_regime_history_time ON market_regime_history(observed_at DESC)",
+  "CREATE INDEX IF NOT EXISTS idx_market_regime_history_symbol_time ON market_regime_history(symbol, observed_at DESC)"
 ];
 
 // Colonnes ajoutées au fil des versions : ajoutées si elles manquent (l'erreur « colonne déjà existante » est ignorée).
