@@ -72,16 +72,30 @@ function buildCandidate(z: FvgZone, h1: Candle[], h4: Candle[], d1: Candle[], w1
   if (!sweep || !rejection || body < .25) return null;
   // W1 requires a more meaningful H1 liquidity sweep; D1/H4 use the same closed-candle confirmation.
   const entry = last.c;
-  const atr = h1.slice(-14).reduce((s,c)=>s+(c.h-c.l),0)/14;
-  const extreme = bullish ? Math.min(last.l, ...prev.slice(-5).map(x=>x.l)) : Math.max(last.h, ...prev.slice(-5).map(x=>x.h));
-  const buffer = Math.max(atr*.12, entry*.00005);
-  const sl = bullish ? Math.min(extreme, z.low)-buffer : Math.max(extreme,z.high)+buffer;
+  // ATR H1(14) en True Range : inclut les gaps, contrairement à une simple moyenne High-Low.
+  const atrWindow = h1.slice(-14);
+  const atr = atrWindow.reduce((sum,c,i)=>{
+    const previousClose = i === 0 ? h1[h1.length-15]?.c : atrWindow[i-1].c;
+    const trueRange = previousClose === undefined
+      ? c.h-c.l
+      : Math.max(c.h-c.l,Math.abs(c.h-previousClose),Math.abs(c.l-previousClose));
+    return sum+trueRange;
+  },0)/14;
+  if (!(atr > 0) || !Number.isFinite(atr)) return null;
+
+  // Le sweep est réalisé par la dernière bougie H1 clôturée (condition `sweep` ci-dessus).
+  // Le stop se place derrière sa mèche, sans l'étendre automatiquement au bord éloigné du FVG.
+  const sweepExtreme = bullish ? last.l : last.h;
+  const buffer = Math.max(atr*.20, Math.abs(entry)*.00005);
+  const sl = bullish ? sweepExtreme-buffer : sweepExtreme+buffer;
   const risk = Math.abs(entry-sl);
-  if (!risk || risk/entry > .035) return null;
-  const tps:[number,number,number] = bullish ? [entry+1.5*risk,entry+2.5*risk,entry+4*risk] : [entry-1.5*risk,entry-2.5*risk,entry-4*risk];
+  // On rejette un setup trop large : on ne rapproche jamais artificiellement son stop.
+  if (!risk || !Number.isFinite(risk) || (bullish ? sl >= entry : sl <= entry)) return null;
+  if (risk/atr > 1.75 || risk/Math.abs(entry) > .035) return null;
+  const tps:[number,number,number] = bullish ? [entry+2*risk,entry+4*risk,entry+6*risk] : [entry-2*risk,entry-4*risk,entry-6*risk];
   const score = Math.min(95, 70 + (z.tf === "W1" ? 10 : z.tf === "D1" ? 7 : 3) + (body >= .55 ? 5 : 0));
   const sweepText = z.tf === "W1" ? "sweep de liquidité Weekly et H1 confirmé" : "sweep de liquidité H1 confirmé";
-  return {entry:fmt(entry),sl:fmt(sl),tps:tps.map(fmt) as [number,number,number],score,reason:`FVG ${z.tf} ${bullish?"haussier":"baissier"} retesté ; ${sweepText} ; bougie de rejet clôturée. Zone ${fmt(z.low)}–${fmt(z.high)}.`};
+  return {entry:fmt(entry),sl:fmt(sl),tps:tps.map(fmt) as [number,number,number],score,reason:`FVG ${z.tf} ${bullish?"haussier":"baissier"} retesté ; ${sweepText} ; bougie de rejet clôturée. SL derrière la mèche du sweep avec buffer 0,20 ATR H1 ; risque limité à 1,75 ATR. Zone ${fmt(z.low)}–${fmt(z.high)}.`};
 }
 async function trackFvg(env: Env, now: number): Promise<void> {
   const rows = (await env.DB.prepare("SELECT id,symbol,direction,entry,stop_loss,tp1,tp2,tp3,tp_reached,created_at,progress_at FROM fvg_signals WHERE outcome='open'").all<Sig>()).results;
@@ -124,7 +138,7 @@ async function scanOne(env: Env, cfg: SymbolCfg, now: number): Promise<void> {
       await env.DB.prepare("INSERT INTO fvg_signals (id,symbol,direction,entry,stop_loss,tp1,tp2,tp3,confidence,strategy,timeframe,score,reasoning,outcome,tp_reached,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'open',0,?)")
         .bind(id,cfg.symbol,z.dir,candidate.entry,candidate.sl,...candidate.tps,candidate.score,"FVG HTF Swing",z.tf,candidate.score,candidate.reason,created).run();
     } catch(e) { if (/UNIQUE constraint/i.test(String((e as Error).message))) return; throw e; }
-    const rr = `1.5R / 2.5R / 4R`;
+    const rr = `2R / 4R / 6R`;
     await notify(env,`<b>🟣 NOUVEAU SIGNAL · FVG HTF SWING</b>\n<b>${cfg.symbol} · ${z.dir}</b>\nUnité FVG : ${z.tf}\nEntrée : ${candidate.entry}\nSL : ${candidate.sl}\nTP1 : ${candidate.tps[0]}\nTP2 : ${candidate.tps[1]}\nTP3 : ${candidate.tps[2]}\nRR : ${rr}\nScore : ${candidate.score}/100\n\n${candidate.reason}\n\nSuivi virtuel indépendant d’Origin.`);
     return;
   }
