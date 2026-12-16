@@ -15,7 +15,7 @@ import { captureSetup, ensureLearningRecord, recordLearningOutcome } from "./lea
 import { refreshAdaptiveLearning } from "./adaptive-learning";
 import { detectSetupConfirmations, confirmationsText } from "./confirmations";
 import { observeMarketRegime, regimeObservationText } from "./regime-observer";
-import { notifyRegimeChange } from "./regime-notifications";
+import { recordRegimeObservation } from "./regime-store";
 import { validateEntryMaturity } from "./entry-validation";
 
 export interface RunResult { symbol: string; status: string; score: number; note: string }
@@ -141,8 +141,8 @@ async function analyzeOne(env: Env, s0: SymbolCfg, now: number, cal: { ok: boole
   // Observation indépendante : informative uniquement, sans effet sur Origin ou Shadow.
   const observedRegime = observeMarketRegime(h1, h4, d1);
   const regimeObservation = regimeObservationText(observedRegime);
-  // Notification Telegram indépendante : deux observations consécutives confirment le changement.
-  await notifyRegimeChange(env, s.symbol, observedRegime);
+  // Historisation pour le dashboard admin uniquement : aucune alerte Telegram de régime.
+  await recordRegimeObservation(env, s.symbol, observedRegime, Math.floor(now / 1000));
   // Règle : 1 seul trade par actif, suivi jusqu'à son résultat (SL / TP / stop suiveur / expiration) avant tout nouveau signal.
   const open = await env.DB.prepare("SELECT COUNT(*) n FROM signals WHERE symbol = ? AND outcome = 'open' AND user_id IS NULL").bind(s.symbol).first<{ n: number }>();
   const inter = await getIntermarket(env, s, now);
