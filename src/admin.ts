@@ -65,6 +65,22 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
     return json({ ok: true, symbol, enabled: body.enabled });
   }
 
+  // --- Market Regime Monitor : lecture seule, sans effet sur Origin/Shadow ---
+  if (pathname === "/api/admin/regimes" && m === "GET") {
+    const current = await env.DB.prepare(
+      "SELECT symbol, regime, confidence, direction, metrics_json, reasons_json, observed_at, previous_regime, changed_at FROM market_regime_current ORDER BY symbol"
+    ).all<any>();
+    const history = await env.DB.prepare(
+      "SELECT id, symbol, previous_regime, regime, confidence, direction, metrics_json, reasons_json, observed_at FROM market_regime_history ORDER BY observed_at DESC, id DESC LIMIT 100"
+    ).all<any>();
+    const decode = (row: any) => ({
+      ...row,
+      metrics: row.metrics_json ? JSON.parse(row.metrics_json) : {},
+      reasons: row.reasons_json ? JSON.parse(row.reasons_json) : [],
+    });
+    return json({ current: current.results.map(decode), history: history.results.map(decode) });
+  }
+
   // --- Stats ---
   if (pathname === "/api/admin/stats" && m === "GET") {
     const users = await env.DB.prepare("SELECT COUNT(*) n FROM users").first<{ n: number }>();
