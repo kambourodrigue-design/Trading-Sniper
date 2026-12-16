@@ -200,3 +200,32 @@ CREATE TABLE IF NOT EXISTS fvg_signals (
 CREATE INDEX IF NOT EXISTS idx_fvg_public ON fvg_signals(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_fvg_open ON fvg_signals(outcome,symbol);
 CREATE UNIQUE INDEX IF NOT EXISTS uniq_fvg_open_symbol ON fvg_signals(symbol) WHERE outcome = 'open';
+
+
+-- Market Regime Monitor : état courant et historique des changements (informatif uniquement).
+CREATE TABLE IF NOT EXISTS market_regime_current (
+  symbol TEXT PRIMARY KEY,
+  regime TEXT NOT NULL,
+  confidence INTEGER NOT NULL DEFAULT 0,
+  direction TEXT,
+  metrics_json TEXT NOT NULL,
+  reasons_json TEXT NOT NULL,
+  observed_at INTEGER NOT NULL,
+  previous_regime TEXT,
+  changed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_market_regime_current_changed ON market_regime_current(changed_at DESC);
+
+CREATE TABLE IF NOT EXISTS market_regime_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  symbol TEXT NOT NULL,
+  previous_regime TEXT,
+  regime TEXT NOT NULL,
+  confidence INTEGER NOT NULL DEFAULT 0,
+  direction TEXT,
+  metrics_json TEXT NOT NULL,
+  reasons_json TEXT NOT NULL,
+  observed_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_market_regime_history_time ON market_regime_history(observed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_market_regime_history_symbol_time ON market_regime_history(symbol, observed_at DESC);
