@@ -258,11 +258,27 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))!important}
       <div class="tab" data-t="bt">Backtest</div>
       <div class="tab" data-t="learn">Apprentissage</div>
       <div class="tab" data-t="assets">Actifs</div>
+      <div class="tab" data-t="regimes">Régimes marché</div>
     </div>
 
     <section id="ov"><div class="stats" id="stats"></div><div class="card" style="margin-top:16px"><h2>Dernières analyses du moteur</h2><div id="alist"></div></div><div class="card" style="margin-top:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>Historique des signaux rejetés</h2><button class="btn ghost sm" id="rejections-refresh" type="button">Actualiser</button></div><p style="color:var(--soft);font-size:.82rem">Jusqu’à 200 analyses récentes. Le détail indique les conditions Origin non satisfaites et, séparément, la validation anti-faux-mouvements.</p><div id="rejections-list"><p class="empty">Chargement…</p></div></div></section>
 
     <section id="assets" class="hidden"><div class="card"><h2>Activation / désactivation des actifs</h2><p style="color:var(--soft);font-size:.85rem">Désactiver un actif bloque uniquement les nouvelles analyses et les nouveaux signaux. Le suivi des trades déjà ouverts continue. USTECH est désactivé par défaut pour les tests ; tu peux l’activer ici lorsque tu es prêt.</p><div id="asset-controls"><p class="empty">Chargement des actifs…</p></div></div></section>
+
+    <section id="regimes" class="hidden">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <div><h2>Market Regime Monitor</h2><p style="color:var(--soft);font-size:.85rem;margin:5px 0 0">Surveillance descriptive des régimes. Aucune influence sur Origin, Shadow ou les signaux.</p></div>
+          <button class="btn ghost sm" id="regimes-refresh" type="button">Actualiser</button>
+        </div>
+        <div id="regime-current" style="margin-top:14px"><p class="empty">Chargement des régimes…</p></div>
+      </div>
+      <div class="card">
+        <h2>Historique des changements</h2>
+        <p style="color:var(--soft);font-size:.82rem">Les changements sont archivés dans D1. Les données affichées commencent après le déploiement de cette version.</p>
+        <div id="regime-history"><p class="empty">Chargement…</p></div>
+      </div>
+    </section>
 
     <section id="us" class="hidden">
       <div class="card">
@@ -446,9 +462,42 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))!important}
 
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
     document.querySelectorAll(".tab").forEach((x) => x.classList.remove("on")); t.classList.add("on");
-    ["ov", "us", "sg", "bt", "learn", "assets"].forEach((id) => $("#" + id).classList.toggle("hidden", id !== t.dataset.t));
-    if (t.dataset.t === "ov") loadStats(); if (t.dataset.t === "us") loadUsers(); if (t.dataset.t === "sg") loadSignals(); if (t.dataset.t === "learn") { loadLearning(); loadLearningV2(); } if (t.dataset.t === "assets") loadAssets();
+    ["ov", "us", "sg", "bt", "learn", "assets", "regimes"].forEach((id) => $("#" + id).classList.toggle("hidden", id !== t.dataset.t));
+    if (t.dataset.t === "ov") loadStats(); if (t.dataset.t === "us") loadUsers(); if (t.dataset.t === "sg") loadSignals(); if (t.dataset.t === "learn") { loadLearning(); loadLearningV2(); } if (t.dataset.t === "assets") loadAssets(); if (t.dataset.t === "regimes") loadRegimes();
   }));
+
+  const regimeLabels = {
+    RANGE: "Range / consolidation", TREND: "Tendance", EXPANSION: "Expansion / cassure",
+    REVERSAL: "Retournement", TRANSITION: "Transition",
+    EXTREME_VOLATILITY: "Volatilité extrême", INSUFFICIENT_DATA: "Données insuffisantes"
+  };
+  function regimeTime(value) {
+    if (!value) return "—";
+    return new Date(Number(value) * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+  }
+  async function loadRegimes() {
+    const currentRoot = $("#regime-current"), historyRoot = $("#regime-history");
+    currentRoot.innerHTML = '<p class="empty">Chargement des régimes…</p>';
+    try {
+      const data = await api("/api/admin/regimes");
+      const rows = data.current || [];
+      currentRoot.innerHTML = rows.length ? `<div class="cols">${rows.map(x => `
+        <div style="border:1px solid var(--line);border-radius:12px;padding:13px;min-width:0">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(x.symbol)}</b><span class="tag">${Number(x.confidence)||0}/100</span></div>
+          <div style="font-size:1rem;font-weight:800;margin:9px 0">${esc(regimeLabels[x.regime] || x.regime)}</div>
+          <div style="font-size:.78rem;color:var(--soft)">Direction indicative : ${esc(x.direction || "Non définie")}</div>
+          <div style="font-size:.75rem;color:var(--soft);margin-top:5px">Dernière observation : ${regimeTime(x.observed_at)}</div>
+          <div style="font-size:.75rem;color:var(--soft)">Changement : ${x.previous_regime ? esc(regimeLabels[x.previous_regime] || x.previous_regime) + " → " : "Initial : "}${esc(regimeLabels[x.regime] || x.regime)} · ${regimeTime(x.changed_at)}</div>
+          ${(x.reasons || []).length ? `<ul style="font-size:.78rem;color:var(--soft);padding-left:18px;margin:8px 0 0">${x.reasons.slice(0,3).map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}
+        </div>`).join("")}</div>` : '<p class="empty">Aucune observation enregistrée pour le moment. Les cartes apparaîtront après les prochaines analyses du moteur.</p>';
+      const history = data.history || [];
+      historyRoot.innerHTML = history.length ? `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.82rem"><thead><tr><th style="text-align:left;padding:9px">Date</th><th style="text-align:left;padding:9px">Actif</th><th style="text-align:left;padding:9px">Ancien régime</th><th style="text-align:left;padding:9px">Nouveau régime</th><th style="text-align:left;padding:9px">Confiance</th></tr></thead><tbody>${history.map(x => `<tr><td style="padding:9px;border-top:1px solid var(--line)">${regimeTime(x.observed_at)}</td><td style="padding:9px;border-top:1px solid var(--line)"><b>${esc(x.symbol)}</b></td><td style="padding:9px;border-top:1px solid var(--line)">${esc(x.previous_regime ? regimeLabels[x.previous_regime] || x.previous_regime : "Première observation")}</td><td style="padding:9px;border-top:1px solid var(--line)">${esc(regimeLabels[x.regime] || x.regime)}</td><td style="padding:9px;border-top:1px solid var(--line)">${Number(x.confidence)||0}/100</td></tr>`).join("")}</tbody></table></div>` : '<p class="empty">Aucun changement de régime enregistré depuis l’activation du dashboard.</p>';
+    } catch (e) {
+      currentRoot.innerHTML = '<p class="empty">Impossible de charger le dashboard : ' + esc(e.message) + '</p>';
+      historyRoot.innerHTML = "";
+    }
+  }
+  $("#regimes-refresh").addEventListener("click", loadRegimes);
 
   async function loadAssets() {
     const root = $("#asset-controls");
