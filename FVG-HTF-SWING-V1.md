@@ -19,8 +19,10 @@ Stratégie autonome de signaux virtuels, indépendante des règles Origin et Sha
 
 ## Niveaux et suivi
 - Entrée : clôture de la bougie H1 de confirmation.
-- SL : au-delà de l'extrême du sweep / bord FVG avec tampon ATR H1.
-- TP : 1.5R, 2.5R et 4R.
+- SL V2 : derrière la mèche de la bougie H1 qui réalise réellement le sweep, avec un buffer de 0,20 ATR H1(14) en True Range (minimum technique de 0,00005 × prix).
+- Le stop n'est plus étendu automatiquement jusqu'au bord éloigné de toute la FVG : le risque est mesuré depuis l'entrée jusqu'à la mèche du sweep.
+- Rejet du setup si le risque dépasse 1,75 ATR H1 ou 3,5 % du prix d'entrée ; le stop n'est jamais resserré artificiellement pour faire passer le setup.
+- TP V2 : 2R, 4R et 6R, calculés à partir du risque réel du trade. Ce sont des objectifs multiples de risque, pas des niveaux de liquidité garantis.
 - Suivi virtuel : TP progressifs, stop à break-even après TP1, stop remonté à TP1 après TP2, expiration à 30 jours.
 - Table dédiée `fvg_signals`, index unique par actif pour un seul signal FVG ouvert.
 - Telegram : nouveau signal, objectifs atteints et résultat final.
@@ -30,4 +32,4 @@ Stratégie autonome de signaux virtuels, indépendante des règles Origin et Sha
 - `GET /api/fvg-signals/stats` : statistiques agrégées.
 
 ## Limites connues
-Les seuils sont des règles initiales heuristiques, pas une stratégie validée par backtest. Le balayage Weekly et les confirmations doivent être évalués sur historique avant de considérer les signaux comme performants. Les TP sont des multiples de risque, pas des niveaux de liquidité calculés. Le scan FVG s’exécute uniquement lorsqu’Origin fournit un actif à analyser ; un actif peut donc être rescanné lors de son prochain passage éligible.
+Les seuils V2 restent des règles heuristiques à valider par backtest comparatif (ancienne version, nouveau stop seul, nouveau stop + TP 2R/4R/6R). Un RR théorique plus élevé ne garantit pas une meilleure espérance ni un meilleur profit factor. Le balayage Weekly et les confirmations doivent être évalués sur historique avant de considérer les signaux comme performants. Les TP sont des multiples de risque, pas des niveaux de liquidité calculés. Le scan FVG s’exécute uniquement lorsqu’Origin fournit un actif à analyser ; un actif peut donc être rescanné lors de son prochain passage éligible.
