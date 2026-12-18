@@ -141,8 +141,12 @@ async function analyzeOne(env: Env, s0: SymbolCfg, now: number, cal: { ok: boole
   // Observation indépendante : informative uniquement, sans effet sur Origin ou Shadow.
   const observedRegime = observeMarketRegime(h1, h4, d1);
   const regimeObservation = regimeObservationText(observedRegime);
-  // Notification Telegram indépendante : deux observations consécutives confirment le changement.
-  await notifyRegimeChange(env, s.symbol, observedRegime);
+  // Notification Telegram indépendante : réglage administrateur, sans incidence sur Origin/Shadow.
+  // Par défaut activé pour préserver le comportement existant ; désactivable depuis Admin.
+  const regimeNotificationsEnabled = await env.CACHE.get("admin:notifications:regime:enabled");
+  if (regimeNotificationsEnabled !== "false") {
+    await notifyRegimeChange(env, s.symbol, observedRegime);
+  }
   // Règle : 1 seul trade par actif, suivi jusqu'à son résultat (SL / TP / stop suiveur / expiration) avant tout nouveau signal.
   const open = await env.DB.prepare("SELECT COUNT(*) n FROM signals WHERE symbol = ? AND outcome = 'open' AND user_id IS NULL").bind(s.symbol).first<{ n: number }>();
   const inter = await getIntermarket(env, s, now);
