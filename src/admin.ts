@@ -65,6 +65,18 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
     return json({ ok: true, symbol, enabled: body.enabled });
   }
 
+  // --- Notifications Telegram des changements de régime (KV, sans migration) ---
+  if (pathname === "/api/admin/notifications/regime" && m === "GET") {
+    const raw = await env.CACHE.get("admin:notifications:regime:enabled");
+    return json({ enabled: raw !== "false" });
+  }
+  if (pathname === "/api/admin/notifications/regime" && m === "POST") {
+    const body = await req.json<{ enabled?: boolean }>();
+    if (typeof body.enabled !== "boolean") return err("Le champ enabled doit être booléen.");
+    await env.CACHE.put("admin:notifications:regime:enabled", body.enabled ? "true" : "false");
+    return json({ ok: true, enabled: body.enabled });
+  }
+
   // --- Activation de la stratégie Swing HTF (KV, sans migration) ---
   if (pathname === "/api/admin/strategies/swing-htf" && m === "GET") {
     const raw = await env.CACHE.get("admin:strategy:fvg-swing:enabled");
