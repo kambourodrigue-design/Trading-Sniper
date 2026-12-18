@@ -246,7 +246,7 @@ async function stooqDxy(): Promise<FredPoint[]> {
   return lines.slice(1).map(line=>parseCsvLine(line)).map(c=>({date:(c[0]??"").trim(),value:Number((c[4]??"").trim())})).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&Number.isFinite(x.value)).sort((a,b)=>a.date.localeCompare(b.date));
 }
 async function marketMacroContext(env: Env): Promise<{ text: string; values: Record<string, number> }> {
-  const cached = await cacheGet(env, "macro:market:fred:v1");
+  const cached = await cacheGet(env, "macro:market:fred:v2");
   if (cached) { try { return JSON.parse(cached) as { text: string; values: Record<string, number> }; } catch { /* refresh corrupted cache */ } }
   const ids = ["DCOILWTICO", "DCOILBRENTEU", "VIXCLS", "DTWEXBGS", "DGS2", "DFII10"];
   const names: Record<string,string> = { DCOILWTICO:"WTI", DCOILBRENTEU:"Brent", VIXCLS:"VIX", DTWEXBGS:"Dollar broad index (proxy DXY)", DGS2:"US 2Y", DFII10:"US 10Y real yield" };
@@ -270,7 +270,7 @@ async function marketMacroContext(env: Env): Promise<{ text: string; values: Rec
   } catch(e) { lines.push(`DXY futures : indisponible (${String(e).slice(0,80)}); indice large FRED conservé comme proxy secondaire.`); }
   const textOut = `MARCHÉS / INTERMARKET (observations quotidiennes, pas des cotations intraday) :\n${lines.join("\n")}\nNOTE : le DXY est approché par le future DX via Stooq lorsque le flux est disponible ; sinon DTWEXBGS (indice large du dollar pondéré par le commerce) sert uniquement de proxy secondaire et n'est pas l'ICE DXY. Le VIX mesure la volatilité implicite actions, pas un signal directionnel isolé.`;
   const out={text:textOut,values};
-  await cacheSet(env,"macro:market:fred:v1",JSON.stringify(out),900);
+  await cacheSet(env,"macro:market:fred:v2",JSON.stringify(out),900);
   return out;
 }
 
@@ -291,17 +291,51 @@ export function macroScoreText(events: CalEvent[], policyText: string, cotText: 
   const scoreMap:Record<string,number>={};
   const rows=currencies.map(ccy=>{
     let weighted=0,weight=0,coverage=0; const add=(score:number,w:number)=>{weighted+=score*w;weight+=w;coverage+=w;};
-    if(rateMap[ccy]!==undefined) add(Math.max(0,Math.min(100,50+(rateMap[ccy]-avgRate)*8)),25);
+    if(rateMap[ccy]!==undefined) {
+      // Le niveau relatif du taux compte, mais sa direction récente compte aussi.
+      // Les deux dernières valeurs distinctes sont extraites de l'historique BIS déjà chargé.
+      const line = policyText.split("\n").find(x => x.startsWith(`${ccy} (`)) ?? "";
+      const changes = [...line.matchAll(/\d{4}-\d{2}-\d{2}=(-?\d+(?:\.\d+)?) %/g)].map(m => Number(m[1]));
+      const latestRate = rateMap[ccy];
+      const priorRate = changes.length > 1 ? changes[1] : (changes.length === 1 && changes[0] !== latestRate ? changes[0] : null);
+      const rateDirection = priorRate === null ? 0 : Math.max(-1, Math.min(1, latestRate - priorRate));
+      const levelScore = 50 + (rateMap[ccy] - avgRate) * 6;
+      const directionScore = rateDirection * 12;
+      add(Math.max(0, Math.min(100, levelScore + directionScore)),25);
+    }
     if(ccy==="USD"&&(market.values.DGS2_CHANGE_5D!==undefined||market.values.DFII10_CHANGE_5D!==undefined)){
       const nominalBp=(market.values.DGS2_CHANGE_5D??0)*100;
       const realBp=(market.values.DFII10_CHANGE_5D??0)*100;
       add(Math.max(0,Math.min(100,50+nominalBp*1.2+realBp*0.8)),20);
     }
     const recent=events.filter(e=>e.country===ccy&&e.t<=now&&e.t>=now-30*86400000&&e.actual&&e.forecast&&e.confidence!=="sources_disagree"&&(e.impact==="High"||e.impact==="Medium"));
-    const surprises=recent.filter(e=>!/gdp|gross domestic|pmi|ism|retail sales|industrial production/.test(e.title.toLowerCase())).map(e=>{const a=numericValue(e.actual),f=numericValue(e.forecast);if(a===null||f===null)return null;const raw=Math.max(-1,Math.min(1,(a-f)/Math.max(Math.abs(f),1)/0.05));const title=e.title.toLowerCase();return raw*(/unemployment|jobless|initial claims|continuing claims|claimant count/.test(title)?-1:1);}).filter((x):x is number=>x!==null);
-    if(surprises.length){const mean=surprises.reduce((a,b)=>a+b,0)/surprises.length;add(50+25*mean,25);}
-    const growthEvents=recent.filter(e=>/gdp|gross domestic|pmi|ism|retail sales|industrial production/.test(e.title.toLowerCase()));
-    if(growthEvents.length){const vals=growthEvents.map(e=>{const a=numericValue(e.actual),f=numericValue(e.forecast);return a===null||f===null?null:Math.max(-1,Math.min(1,(a-f)/Math.max(Math.abs(f),1)/0.05));}).filter((x):x is number=>x!==null);if(vals.length)add(50+25*vals.reduce((a,b)=>a+b,0)/vals.length,15);}
+    const classifyEvent=(title:string):"inflation"|"employment"|"growth"|"ignore"=>{
+      const t=title.toLowerCase();
+      if(/cpi|consumer price|pce|personal consumption expenditure|ppi|producer price|inflation|price index|core prices/.test(t)) return "inflation";
+      if(/unemployment|jobless|initial claims|continuing claims|claimant count|nonfarm|non-farm|payroll|employment|job openings|jolts|average hourly earnings|wage growth|labour cost|labor cost/.test(t)) return "employment";
+      if(/gdp|gross domestic|pmi|ism|retail sales|industrial production|durable goods|business activity/.test(t)) return "growth";
+      return "ignore";
+    };
+    const surprise=(e:CalEvent,kind:"inflation"|"employment"|"growth")=>{
+      const a=numericValue(e.actual),f=numericValue(e.forecast);
+      if(a===null||f===null) return null;
+      const raw=Math.max(-1,Math.min(1,(a-f)/Math.max(Math.abs(f),1)/0.05));
+      const title=e.title.toLowerCase();
+      // Inflation surprise = hawkish repricing risk, not an unconditional long signal.
+      // Weak jobs / higher unemployment / higher claims are adverse; stronger jobs/wages are supportive.
+      const adverse=kind==="employment"&&/unemployment|jobless|initial claims|continuing claims|claimant count|layoff/.test(title);
+      return raw*(adverse?-1:1);
+    };
+    const inflationVals=recent.filter(e=>classifyEvent(e.title)==="inflation").map(e=>surprise(e,"inflation")).filter((x):x is number=>x!==null);
+    const employmentVals=recent.filter(e=>classifyEvent(e.title)==="employment").map(e=>surprise(e,"employment")).filter((x):x is number=>x!==null);
+    const growthVals=recent.filter(e=>classifyEvent(e.title)==="growth").map(e=>surprise(e,"growth")).filter((x):x is number=>x!==null);
+    const mean=(xs:number[])=>xs.length?xs.reduce((a,b)=>a+b,0)/xs.length:null;
+    const inflationMean=mean(inflationVals), employmentMean=mean(employmentVals), growthMean=mean(growthVals);
+    // Inflation and employment are now distinct components. Inflation is interpreted
+    // as potential hawkish pressure; the report explicitly warns against treating it as certainty.
+    if(inflationMean!==null)add(50+25*inflationMean,12.5);
+    if(employmentMean!==null)add(50+25*employmentMean,12.5);
+    if(growthMean!==null)add(50+25*growthMean,15);
     if(cotMap[ccy]!==undefined)add(50+25*cotMap[ccy],10);
     // USD : variation de l'indice large du dollar ; CAD : impulsion du WTI/Brent.
     const dollarMove=market.values.DXY_CHANGE??market.values.DTWEXBGS_CHANGE;
@@ -312,16 +346,16 @@ export function macroScoreText(events: CalEvent[], policyText: string, cotText: 
     }
     const score=weight?Math.round(weighted/weight):50;
     scoreMap[ccy]=score;
-    return `${ccy} ${score}/100 (couverture ${coverage}/100 ; ${recent.length} surprise(s) macro sur 30 j${rateMap[ccy]!==undefined?`; taux ${rateMap[ccy].toFixed(2)} %`:""}${cotMap[ccy]!==undefined?"; COT disponible":""})`;
+    return `${ccy} ${score}/100 (couverture ${coverage}/100 ; surprises 30 j : inflation ${inflationVals.length}, emploi ${employmentVals.length}, croissance ${growthVals.length}${rateMap[ccy]!==undefined?`; taux directeur ${rateMap[ccy].toFixed(2)} %`:""}${cotMap[ccy]!==undefined?"; COT disponible":""})`;
   });
   const pairs=["EUR/USD","GBP/USD","USD/JPY","USD/CHF","USD/CAD","AUD/USD","NZD/USD","EUR/GBP","EUR/JPY","GBP/JPY","EUR/CAD","XAU/USD","BTC/USD","ETH/USD"];
   const pairRows=pairs.map(pair=>{const [a,b]=pair.split("/");const vix=market.values.VIX??20;const realYieldMove=market.values.DFII10_CHANGE_5D??0;const riskAdj=a==="XAU"?(vix>=25?5:vix<15?-2:0)-realYieldMove*100*0.8:(a==="BTC"||a==="ETH")?(vix>=25?-5:vix<15?3:0):0;const diff=(a==="XAU"||a==="BTC"||a==="ETH")?50-scoreMap.USD+riskAdj:(b==="XAU"||b==="BTC"||b==="ETH")?scoreMap[a]-50:(a==="USD"||b==="USD"||scoreMap[a]!==undefined&&scoreMap[b]!==undefined)?(scoreMap[a]??(100-scoreMap.USD))- (scoreMap[b]??(100-scoreMap.USD)):scoreMap[a]-scoreMap[b];const bias=diff>=8?"haussier":diff<=-8?"baissier":"neutre";return `${pair} : ${bias} (écart indicatif ${Math.round(diff)} points)`;});
-  return `SCORE MACRO AUTONOME (prototype explicable, non encore calibré par backtest) :\n${rows.join("\n")}\nBIAIS RELATIFS INDICATIFS :\n${pairRows.join("\n")}\nMéthode cible sur 100 : politique monétaire 25, inflation/emploi 25, croissance 15, rendements obligataires 20, COT 10, sentiment/intermarket 5. Les facteurs absents sont exclus du dénominateur et la couverture est affichée ; score 50 = neutre faute de données. Le facteur rendements obligataires est calculé pour USD à partir de la variation sur cinq observations du Treasury 2 ans et du TIPS réel 10 ans ; il reste indisponible pour les sept autres devises, faute de séries homogènes branchées dans cette version. Le facteur croissance dépend des publications disponibles. Les scores ne sont pas des probabilités de gain et ne doivent pas déclencher seuls un ordre.`;
+  return `SCORE MACRO AUTONOME V2 (diagnostic explicable, non encore calibré par backtest) :\n${rows.join("\n")}\nBIAIS RELATIFS INDICATIFS :\n${pairRows.join("\n")}\nMéthode sur 100 : politique monétaire 25 (niveau relatif + direction des derniers changements BIS disponibles), inflation 12,5, emploi 12,5, croissance 15, rendements obligataires 20, COT 10, sentiment/intermarket 5. Une surprise inflationniste est interprétée comme une pression potentiellement hawkish sur les anticipations de taux, et non comme un signal haussier automatique : son effet dépend du contexte de croissance et de la réaction attendue de la banque centrale. Les facteurs absents sont exclus du dénominateur et la couverture est affichée ; score 50 = neutre faute de données. Le facteur rendements obligataires est calculé pour USD à partir de la variation sur cinq observations du Treasury 2 ans et du TIPS réel 10 ans ; il reste indisponible pour les sept autres devises, faute de séries homogènes branchées dans cette version. Le facteur croissance dépend des publications disponibles. Les scores ne sont pas des probabilités de gain et ne doivent pas déclencher seuls un ordre.`;
 }
 
 // Contexte macro sans LLM ni API payante : headlines GDELT + calendrier structuré.
 export async function getMacroContext(env: Env): Promise<string> {
-  const hit = await cacheGet(env, "macro:ctx:free:v1");
+  const hit = await cacheGet(env, "macro:ctx:free:v2");
   if (hit) return hit;
   const [geo, cal, yields, cot, policyRates, market] = await Promise.all([gdelt(), getCalendar(env), treasuryYields(env), cotContext(env), policyRateContext(env), marketMacroContext(env)]);
   const high = cal.events.filter((e) => e.impact === "High").sort((a, b) => a.t - b.t).slice(0, 12);
@@ -338,6 +372,6 @@ export async function getMacroContext(env: Env): Promise<string> {
     eventText ? `PUBLICATIONS ÉCONOMIQUES À FORT IMPACT :\n${eventText}` : "Aucune publication à fort impact disponible dans le calendrier.",
     "Les événements et titres sont des éléments de contexte, pas une preuve autonome d'achat ou de vente.",
   ].join("\n\n");
-  await cacheSet(env, "macro:ctx:free:v1", ctx, 900);
+  await cacheSet(env, "macro:ctx:free:v2", ctx, 900);
   return ctx;
 }
