@@ -262,7 +262,7 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))!important}
 
     <section id="ov"><div class="stats" id="stats"></div><div class="card" style="margin-top:16px"><h2>Dernières analyses du moteur</h2><div id="alist"></div></div><div class="card" style="margin-top:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>Historique des signaux rejetés</h2><button class="btn ghost sm" id="rejections-refresh" type="button">Actualiser</button></div><p style="color:var(--soft);font-size:.82rem">Jusqu’à 200 analyses récentes. Le détail indique les conditions Origin non satisfaites et, séparément, la validation anti-faux-mouvements.</p><div id="rejections-list"><p class="empty">Chargement…</p></div></div></section>
 
-    <section id="assets" class="hidden"><div class="card" style="margin-bottom:16px"><h2>Stratégie Swing HTF</h2><p style="color:var(--soft);font-size:.85rem;margin-bottom:12px">Désactiver bloque uniquement les nouveaux signaux Swing HTF. Le suivi des positions virtuelles déjà ouvertes continue. Les autres stratégies restent actives.</p><div id="swing-control"><p class="empty">Chargement du réglage…</p></div></div><div class="card"><h2>Activation / désactivation des actifs</h2><p style="color:var(--soft);font-size:.85rem">Désactiver un actif bloque uniquement les nouvelles analyses et les nouveaux signaux. Le suivi des trades déjà ouverts continue. USTECH est désactivé par défaut pour les tests ; tu peux l’activer ici lorsque tu es prêt.</p><div id="asset-controls"><p class="empty">Chargement des actifs…</p></div></div></section>
+    <section id="assets" class="hidden"><div class="card" style="margin-bottom:16px"><h2>Notifications des régimes de marché</h2><p style="color:var(--soft);font-size:.85rem;margin-bottom:12px">Contrôle uniquement les alertes Telegram lors d'un changement de régime. Le détecteur et l'historique des régimes continuent de fonctionner même lorsque les notifications sont désactivées. Aucun effet sur Origin ou Shadow.</p><div id="regime-notification-control"><p class="empty">Chargement du réglage…</p></div></div><div class="card" style="margin-bottom:16px"><h2>Stratégie Swing HTF</h2><p style="color:var(--soft);font-size:.85rem;margin-bottom:12px">Désactiver bloque uniquement les nouveaux signaux Swing HTF. Le suivi des positions virtuelles déjà ouvertes continue. Les autres stratégies restent actives.</p><div id="swing-control"><p class="empty">Chargement du réglage…</p></div></div><div class="card"><h2>Activation / désactivation des actifs</h2><p style="color:var(--soft);font-size:.85rem">Désactiver un actif bloque uniquement les nouvelles analyses et les nouveaux signaux. Le suivi des trades déjà ouverts continue. USTECH est désactivé par défaut pour les tests ; tu peux l’activer ici lorsque tu es prêt.</p><div id="asset-controls"><p class="empty">Chargement des actifs…</p></div></div></section>
 
     <section id="us" class="hidden">
       <div class="card">
@@ -447,8 +447,21 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))!important}
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
     document.querySelectorAll(".tab").forEach((x) => x.classList.remove("on")); t.classList.add("on");
     ["ov", "us", "sg", "bt", "learn", "assets"].forEach((id) => $("#" + id).classList.toggle("hidden", id !== t.dataset.t));
-    if (t.dataset.t === "ov") loadStats(); if (t.dataset.t === "us") loadUsers(); if (t.dataset.t === "sg") loadSignals(); if (t.dataset.t === "learn") { loadLearning(); loadLearningV2(); } if (t.dataset.t === "assets") { loadAssets(); loadSwingControl(); }
+    if (t.dataset.t === "ov") loadStats(); if (t.dataset.t === "us") loadUsers(); if (t.dataset.t === "sg") loadSignals(); if (t.dataset.t === "learn") { loadLearning(); loadLearningV2(); } if (t.dataset.t === "assets") { loadAssets(); loadSwingControl(); loadRegimeNotificationControl(); }
   }));
+
+  async function loadRegimeNotificationControl() {
+    const root = $("#regime-notification-control");
+    try {
+      const r = await api("/api/admin/notifications/regime");
+      root.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b>${r.enabled ? "Notifications activées" : "Notifications désactivées"}</b><div style="color:var(--soft);font-size:.8rem">${r.enabled ? "Les changements confirmés de régime sont envoyés sur Telegram." : "Aucune alerte Telegram de changement de régime ne sera envoyée."}</div></div><button class="btn ${r.enabled ? "danger" : ""} sm" type="button" id="regime-notification-toggle">${r.enabled ? "Désactiver les notifications" : "Activer les notifications"}</button></div>`;
+      $("#regime-notification-toggle").onclick = async () => {
+        const enabled = !r.enabled; const b = $("#regime-notification-toggle"); b.disabled = true;
+        try { await post("/api/admin/notifications/regime", { enabled }); flash(enabled ? "Notifications de régime activées" : "Notifications de régime désactivées"); await loadRegimeNotificationControl(); }
+        catch (e) { flash(e.message); b.disabled = false; }
+      };
+    } catch (e) { root.textContent = "Erreur : " + e.message; }
+  }
 
   async function loadSwingControl() {
     const root = $("#swing-control");
