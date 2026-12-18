@@ -144,13 +144,15 @@ async function scanOne(env: Env, cfg: SymbolCfg, now: number): Promise<void> {
   }
 }
 export async function runFvgSwing(env: Env, now=Date.now(), symbol?: string): Promise<void> {
+  // Le réglage admin ne coupe que les nouveaux scans ; les positions ouvertes restent suivies.
+  const enabled = await env.CACHE.get("admin:strategy:fvg-swing:enabled");
   // Suivi toutes les 25 minutes : évite de recharger les historiques à chaque cron.
   if (!(await env.CACHE.get("fvg:swing:track"))) {
     await env.CACHE.put("fvg:swing:track","1",{expirationTtl:25*60});
     await trackFvg(env,now);
   }
   // Le scan réutilise le symbole déjà chargé par Origin.
-  if (!symbol) return;
+  if (enabled === "false" || !symbol) return;
   const cfg = SYMBOLS.find(x => x.symbol === symbol);
   if (!cfg) return;
   try { await scanOne(env,cfg,now); } catch(e) { console.error("FVG HTF Swing scan",cfg.symbol,(e as Error).message); }

@@ -65,20 +65,16 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
     return json({ ok: true, symbol, enabled: body.enabled });
   }
 
-  // --- Market Regime Monitor : lecture seule, sans effet sur Origin/Shadow ---
-  if (pathname === "/api/admin/regimes" && m === "GET") {
-    const current = await env.DB.prepare(
-      "SELECT symbol, regime, confidence, direction, metrics_json, reasons_json, observed_at, previous_regime, changed_at FROM market_regime_current ORDER BY symbol"
-    ).all<any>();
-    const history = await env.DB.prepare(
-      "SELECT id, symbol, previous_regime, regime, confidence, direction, metrics_json, reasons_json, observed_at FROM market_regime_history ORDER BY observed_at DESC, id DESC LIMIT 100"
-    ).all<any>();
-    const decode = (row: any) => ({
-      ...row,
-      metrics: row.metrics_json ? JSON.parse(row.metrics_json) : {},
-      reasons: row.reasons_json ? JSON.parse(row.reasons_json) : [],
-    });
-    return json({ current: current.results.map(decode), history: history.results.map(decode) });
+  // --- Activation de la stratégie Swing HTF (KV, sans migration) ---
+  if (pathname === "/api/admin/strategies/swing-htf" && m === "GET") {
+    const raw = await env.CACHE.get("admin:strategy:fvg-swing:enabled");
+    return json({ enabled: raw !== "false" });
+  }
+  if (pathname === "/api/admin/strategies/swing-htf" && m === "POST") {
+    const body = await req.json<{ enabled?: boolean }>();
+    if (typeof body.enabled !== "boolean") return err("Le champ enabled doit être booléen.");
+    await env.CACHE.put("admin:strategy:fvg-swing:enabled", body.enabled ? "true" : "false");
+    return json({ ok: true, enabled: body.enabled });
   }
 
   // --- Stats ---
