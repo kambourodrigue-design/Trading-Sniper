@@ -189,7 +189,7 @@ export default {
       const symbol = url.searchParams.get("symbol") ?? "", tf = (url.searchParams.get("tf") ?? "H1").toUpperCase();
       const cfg = SYMBOLS.find((s) => s.symbol === symbol);
       if (!cfg) return err("Actif inconnu.", 404);
-      if (!["H1", "H4", "D1"].includes(tf)) return err("tf : H1 | H4 | D1.");
+      if (!["M15", "H1", "H4", "D1"].includes(tf)) return err("tf : M15 | H1 | H4 | D1.");
       try {
         const b = await getBundle(env, cfg, Date.now());
         return json({ symbol, tf, source: b.source, candles: chartPayload(b, tf) });

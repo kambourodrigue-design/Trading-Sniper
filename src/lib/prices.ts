@@ -236,6 +236,6 @@ export async function probeSources(_env: Env, symbol: SymbolCfg, now = Date.now(
 }
 
 export function chartPayload(bundle: Bundle, timeframe: string): number[][] {
-  const bars = timeframe === "H4" ? bundle.h4.slice(-160) : timeframe === "D1" ? bundle.d1.slice(-120) : bundle.h1.slice(-160);
+  const bars = timeframe === "M15" ? bundle.m15.slice(-192) : timeframe === "H4" ? bundle.h4.slice(-160) : timeframe === "D1" ? bundle.d1.slice(-120) : bundle.h1.slice(-160);
   return bars.map((bar) => [Math.floor(bar.t / 1000), bar.o, bar.h, bar.l, bar.c]);
 }

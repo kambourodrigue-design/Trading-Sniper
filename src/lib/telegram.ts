@@ -50,89 +50,61 @@ const AI_NAME: Record<string, string> = { openai: "GPT-6", deepseek: "DeepSeek",
 const directionEmoji = (direction: string) => direction === "BUY" ? "🟢📈" : direction === "SELL" ? "🔴📉" : "⚪";
 const sourceLabel = (source?: string) => source === "ai" ? "Analyse IA indépendante" : source === "manual" ? "Signal manuel" : "Moteur autonome + validation IA";
 
-/** Réduit le raisonnement brut en points lisibles sans inventer d'argument. */
-function reasoningHighlights(reasoning?: string | null): Array<{ label: string; text: string }> {
-  if (!reasoning) return [];
-  const items = reasoning.split("\n")
-    .filter(line => line.trim() && !/^DXY OBSERVATION/i.test(line.trim()) && !/^CONFIRMATIONS OBSERVATION/i.test(line.trim()))
-    .flatMap(line => line.split(/\s+·\s+/))
-    .map(x => x.trim())
-    .filter(x => x && !/^publication par moteur/i.test(x) && !/^avis IA indisponible/i.test(x) && !/^confirmation bougie M15/i.test(x));
-  const out: Array<{ label: string; text: string }> = [];
-  const seen = new Set<string>();
-  for (const item of items) {
-    const lower = item.toLowerCase();
-    const label = /fondamental|macro|actualité|news/.test(lower) ? "FONDAMENTAL" :
-      /intermarché|corrélation|dxy/.test(lower) ? "INTERMARCHÉ" :
-      /second avis|validation|ia :/.test(lower) ? "AVIS IA" :
-      /biais|h4|d1|htf/.test(lower) ? "TENDANCE HTF" :
-      /sweep|liquidité|ssl|bsl/.test(lower) ? "LIQUIDITÉ" :
-      /mss|choch|bos|structure/.test(lower) ? "STRUCTURE" :
-      /displacement|fvg|order block|ob /.test(lower) ? "CONFIRMATION" :
-      /range|support|résistance|borne/.test(lower) ? "ZONE DE PRIX" : "SIGNAL TECHNIQUE";
-    const key = `${label}:${item.toLowerCase()}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ label, text: item.slice(0, 155) });
-    if (out.length >= 5) break;
+/** Extrait des points décisionnels du raisonnement sans recopier les diagnostics internes. */
+function compactReasoning(reasoning?: string | null): { fundamental: string[]; technical: string[]; candle: string | null; ai: string | null } {
+  if (!reasoning) return { fundamental: [], technical: [], candle: null, ai: null };
+  const lines = reasoning.split("\n").map(x => x.trim()).filter(Boolean);
+  const fundamentalLine = lines.find(x => /^Fondamental\s*:/i.test(x));
+  const interLine = lines.find(x => /^Intermarchés\s*:/i.test(x));
+  const firstTechnical = lines.find(x => !/^(VALIDATION INDÉPENDANTE|CONFIRMATIONS OBSERVATION|DXY OBSERVATION|Fondamental\s*:|Intermarchés\s*:|Publication par moteur|Second avis IA|Avis IA indisponible)/i.test(x));
+  const clean = (v: string, max: number) => {
+    const value = v.replace(/^[^:]{1,28}:\s*/, "").replace(/\s+/g, " ").trim();
+    return value.length > max ? value.slice(0, max - 1).trimEnd() + "…" : value;
+  };
+  const fundamental: string[] = [];
+  if (fundamentalLine) fundamental.push(clean(fundamentalLine, 190));
+  if (interLine && !/indisponible|aucun biais|neutre/i.test(interLine)) fundamental.push(clean(interLine, 145));
+  const technical: string[] = [];
+  if (firstTechnical) {
+    const parts = firstTechnical.split(/\s+·\s+/).map(x => x.trim()).filter(Boolean);
+    const priority = parts.filter(x => /tendance|biais|h4|d1|sweep|liquidité|mss|choch|bos|structure|displacement|fvg|order block|ob\b|retest|confirmation/i.test(x));
+    for (const item of [...priority, ...parts]) {
+      const value = clean(item, 125);
+      if (value && !technical.includes(value)) technical.push(value);
+      if (technical.length >= 3) break;
+    }
   }
-  return out;
+  const candleLine = lines.flatMap(x => x.split(/\s*;\s*/)).find(x => /^Confirmation bougie M15\s*:/i.test(x));
+  let candle: string | null = null;
+  if (candleLine) {
+    const raw = candleLine.split(":").slice(1).join(":").trim().toUpperCase();
+    const names: Record<string, string> = { BULLISH_PIN_BAR: "Pin Bar haussière", BEARISH_PIN_BAR: "Pin Bar baissière", BULLISH_ENGULFING: "Englobante haussière", BEARISH_ENGULFING: "Englobante baissière" };
+    candle = names[raw] ?? raw;
+  }
+  const aiLine = lines.find(x => /^Second avis IA\s*:/i.test(x));
+  return { fundamental, technical, candle, ai: aiLine ? clean(aiLine, 135) : null };
 }
 
 export async function signalMessage(env: Env, s: SigInfo): Promise<string> {
-  const rates = await getFxUsdRates(env);
-  const head = `${directionEmoji(s.direction)} <b>${esc(s.direction)}</b>${s.confidence != null ? ` · confiance <b>${s.confidence}%</b>` : ""}${s.rr_ratio ? ` · R/R <b>${esc(s.rr_ratio)}</b>` : ""}`;
+  const head = `${directionEmoji(s.direction)} <b>${esc(s.direction)}</b> · Score <b>${s.confidence ?? "—"}/100</b>${s.rr_ratio ? ` · R/R <b>${esc(s.rr_ratio)}</b>` : ""}`;
   const lines = [
-    `🚨 <b>NOUVEAU SIGNAL — ${esc(s.symbol)}</b>`, head, "",
-    `🎯 Entrée : <b>${n(s.entry)}</b>`, `🛡️ Stop Loss : <b>${n(s.stop_loss)}</b>`,
-    `🏁 Objectifs : TP1 <b>${n(s.tp1)}</b> · TP2 <b>${n(s.tp2)}</b> · TP3 <b>${n(s.tp3)}</b>`,
+    `🚨 <b>SIGNAL — ${esc(s.symbol)}</b>`, head,
+    `🎯 Entrée <b>${n(s.entry)}</b>  |  🛑 SL <b>${n(s.stop_loss)}</b>`,
+    `🏁 TP1 <b>${n(s.tp1)}</b>  ·  TP2 <b>${n(s.tp2)}</b>  ·  TP3 <b>${n(s.tp3)}</b>`,
   ];
-  if (s.entry != null) {
-    const levels = [["SL", s.stop_loss], ["TP1", s.tp1], ["TP2", s.tp2], ["TP3", s.tp3]] as const;
-    lines.push("", s.symbol === "USTECH"
-      ? "📐 <b>Distances en points — P/L USD non estimé</b>"
-      : `📐 <b>Estimation des résultats — ${referenceLot(s.symbol).toFixed(2)} lot</b>`);
-    for (const [label, level] of levels) if (level != null) {
-      const result = formatMove(s.symbol, s.direction, s.entry, level, rates);
-      lines.push(`${label === "SL" ? "🔻" : "🔹"} ${label} : ${result}`);
-    }
+  const summary = compactReasoning(s.reasoning);
+  if (summary.fundamental.length) {
+    lines.push("", "🌍 <b>RAISONNEMENT FONDAMENTAL</b>", ...summary.fundamental.map(x => `• ${esc(x)}`));
+  } else {
+    lines.push("", "🌍 <b>FONDAMENTAL</b> · Données directionnelles insuffisantes ; biais non confirmé.");
   }
-  // La bougie de confirmation est une condition obligatoire de la validation indépendante.
-  // On l'affiche séparément pour ne pas la confondre avec les confirmations descriptives A+/A/B/C.
-  const candleConfirmation = String(s.reasoning ?? "").split("\n")
-    .flatMap(line => line.split(/\s+;\s+/))
-    .find(item => /^Confirmation bougie M15\s*:/i.test(item.trim()));
-  if (candleConfirmation) {
-    const rawPattern = candleConfirmation.split(":").slice(1).join(":").trim().toUpperCase();
-    const patternLabels: Record<string, string> = {
-      BULLISH_PIN_BAR: "Pin Bar haussière",
-      BEARISH_PIN_BAR: "Pin Bar baissière",
-      BULLISH_ENGULFING: "Englobante haussière",
-      BEARISH_ENGULFING: "Englobante baissière",
-    };
-    const patternLabel = patternLabels[rawPattern] ?? rawPattern;
-    lines.push("", "🕯️ <b>CONFIRMATION DE LA BOUGIE — M15</b>",
-      `✅ <b>${esc(patternLabel)}</b> détectée sur une bougie clôturée.`,
-      "🔒 Confirmation obligatoire validée avant publication du signal.");
-  }
-  const confirmationLine = String(s.reasoning ?? "").split("\n").find(line => /^CONFIRMATIONS OBSERVATION/i.test(line.trim()));
-  if (confirmationLine) {
-    const grade = (confirmationLine.match(/\[([A-C][+]?)\]/) ?? [])[1] ?? "—";
-    const body = confirmationLine.replace(/^CONFIRMATIONS OBSERVATION \[[^\]]+\]\s*: ?\s*/i, "").replace(/\. Classement descriptif.*$/i, "");
-    lines.push("", `🧩 <b>CONFIRMATIONS INDÉPENDANTES — SETUP ${esc(grade)}</b>`, ...body.split(" ; ").slice(0, 8).map(item => `• ${esc(item)}`), "ℹ️ Observation seulement : aucune incidence sur les décisions Origin.");
-  }
-  if (s.dxy) {
-    const d = s.dxy;
-    const corr = d.correlation == null ? "n/d" : `${d.correlation >= 0 ? "+" : ""}${d.correlation.toFixed(2)}`;
-    const score = d.score > 0 ? `+${d.score}` : String(d.score);
-    const verdict = d.verdict === "confirmation" ? "🟢 CONFIRME" : d.verdict === "contradiction" ? "🟠 CONTREDIT" : d.verdict === "indisponible" ? "⚪ INDISPONIBLE" : "⚪ NEUTRE";
-    lines.push("", "💵 <b>DXY INTERMARKET — MODE OBSERVATION</b>", `Score expérimental : <b>${score}/10</b> · ${verdict}`, `Tendance : H1 ${esc(d.h1)} · H4 ${esc(d.h4)} · D1 ${esc(d.d1)}`, `Corrélation glissante actif/DXY : <b>${corr}</b> (${d.samples} observations)`, `Divergence : <b>${esc(d.divergence)}</b>`, `<i>${esc(d.detail)}</i>`, "ℹ️ Score DXY indépendant : aucun effet sur le score officiel, les filtres ou les SL/TP d'Origin.");
+  if (summary.technical.length || summary.candle) {
+    lines.push("", "📊 <b>VALIDATION TECHNIQUE</b>", ...summary.technical.map(x => `• ${esc(x)}`));
+    if (summary.candle) lines.push(`• M15 : <b>${esc(summary.candle)}</b> clôturée`);
   }
   if (s.strategy) lines.push("", `🧠 <b>STRATÉGIE</b> · ${esc(s.strategy)}`);
-  const highlights = reasoningHighlights(s.reasoning);
-  if (highlights.length) lines.push("", "🔎 <b>POURQUOI CE SETUP ?</b>", ...highlights.map(x => `• <b>${x.label}</b> — ${esc(x.text)}`));
-  if (s.votes?.length) lines.push("", "🤖 <b>AVIS IA</b>", ...s.votes.slice(0, 2).map((v) => `• <b>${esc(AI_NAME[v.provider] ?? v.provider)} · ${v.confidence}%</b>${v.reasoning ? ` — ${esc(v.reasoning.slice(0, 115))}` : ""}`));
-  lines.push("", `⚙️ Origine : ${sourceLabel(s.source)}`, "📌 Suivi automatique des TP, du stop et de la clôture.", "", DISCLAIMER);
+  if (summary.ai) lines.push(`🤖 ${esc(summary.ai)}`);
+  lines.push("", "📌 Suivi automatique des TP et du SL activé.", DISCLAIMER);
   return lines.join("\n");
 }
 

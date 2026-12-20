@@ -5,9 +5,11 @@ import { notify } from "../lib/telegram";
 import { newId } from "../lib/auth";
 import { observeMarketRegime } from "./regime-observer";
 import { evaluateOutcome, Sig } from "./outcome";
+import { confirmSwingSetup } from "./fvg-swing-confirm";
 
 const H = 3_600_000, D = 86_400_000;
 type Tf = "W1" | "D1" | "H4";
+const TF_MS: Record<Tf, number> = { W1: 7*D, D1: D, H4: 4*H };
 interface FvgZone { tf: Tf; dir: Dir; low: number; high: number; formed: number; key: string }
 const fmt = (v: number) => Number(v.toPrecision(7));
 
@@ -35,7 +37,6 @@ function findZones(candles: Candle[], tf: Tf, now: number): FvgZone[] {
   }
   return out;
 }
-function overlaps(a: Candle, z: FvgZone): boolean { return a.l <= z.high && a.h >= z.low; }
 function zoneStillValid(z: FvgZone, w1: Candle[], d1: Candle[], h4: Candle[]): boolean {
   const source = z.tf === "W1" ? w1 : z.tf === "D1" ? d1 : h4;
   const later = source.filter(c => c.t > z.formed);
@@ -45,18 +46,9 @@ function zoneStillValid(z: FvgZone, w1: Candle[], d1: Candle[], h4: Candle[]): b
 function rangeBlocked(h1: Candle[], h4: Candle[], d1: Candle[]): boolean {
   return observeMarketRegime(h1, h4, d1).regime === "RANGE";
 }
-function buildCandidate(z: FvgZone, h1: Candle[], h4: Candle[], d1: Candle[], w1: Candle[]): {entry:number; sl:number; tps:[number,number,number]; score:number; reason:string}|null {
+function buildCandidate(z: FvgZone, h1: Candle[], m15: Candle[], w1: Candle[], now: number): {entry:number; sl:number; tps:[number,number,number]; score:number; reason:string}|null {
   if (h1.length < 30) return null;
-  const last = h1[h1.length-1], prev = h1.slice(-13,-1);
-  if (!overlaps(last,z)) return null;
-  // Le retest ne doit pas avoir déjà traversé complètement la zone.
-  if (z.dir === "BUY" ? last.l <= z.low : last.h >= z.high) return null;
-  const sweptLow = Math.min(...prev.map(x=>x.l)), sweptHigh = Math.max(...prev.map(x=>x.h));
-  const span = last.h-last.l;
-  if (span <= 0) return null;
-  const body = Math.abs(last.c-last.o)/span;
   const bullish = z.dir === "BUY";
-  const sweep = bullish ? last.l < sweptLow : last.h > sweptHigh;
   // Pour les setups Weekly, exiger aussi un sweep confirmé sur une des deux dernières bougies W1 clôturées.
   const weeklyRecent = w1.slice(-6);
   const weeklySweep = weeklyRecent.slice(-2).some((wk, idx) => {
@@ -66,12 +58,6 @@ function buildCandidate(z: FvgZone, h1: Candle[], h4: Candle[], d1: Candle[], w1
       : (wk.h > Math.max(...prior.slice(-4).map(x=>x.h)) && wk.c < wk.o);
   });
   if (z.tf === "W1" && !weeklySweep) return null;
-  const rejection = bullish
-    ? last.c > last.o && last.c > (z.low+z.high)/2 && (last.c-last.l)/span >= .65
-    : last.c < last.o && last.c < (z.low+z.high)/2 && (last.h-last.c)/span >= .65;
-  if (!sweep || !rejection || body < .25) return null;
-  // W1 requires a more meaningful H1 liquidity sweep; D1/H4 use the same closed-candle confirmation.
-  const entry = last.c;
   // ATR H1(14) en True Range : inclut les gaps, contrairement à une simple moyenne High-Low.
   const atrWindow = h1.slice(-14);
   const atr = atrWindow.reduce((sum,c,i)=>{
@@ -83,19 +69,22 @@ function buildCandidate(z: FvgZone, h1: Candle[], h4: Candle[], d1: Candle[], w1
   },0)/14;
   if (!(atr > 0) || !Number.isFinite(atr)) return null;
 
-  // Le sweep est réalisé par la dernière bougie H1 clôturée (condition `sweep` ci-dessus).
-  // Le stop se place derrière sa mèche, sans l'étendre automatiquement au bord éloigné du FVG.
-  const sweepExtreme = bullish ? last.l : last.h;
+  // V4 : séquence chronologique stricte, CHoCH post-displacement, Fibonacci sans données futures et entrée synchronisée (voir fvg-swing-confirm.ts).
+  const conf = confirmSwingSetup({ zone: { dir: z.dir, low: z.low, high: z.high, readyAt: z.formed + TF_MS[z.tf] }, h1, m15, atr, now });
+  if (!conf.ok) return null;
+
+  const entry = conf.entry;
+  // Le stop se place derrière l'origine réelle du balayage (extrême de la séquence), avec un buffer de 0,20 ATR H1.
   const buffer = Math.max(atr*.20, Math.abs(entry)*.00005);
-  const sl = bullish ? sweepExtreme-buffer : sweepExtreme+buffer;
+  const sl = bullish ? conf.stopExtreme-buffer : conf.stopExtreme+buffer;
   const risk = Math.abs(entry-sl);
   // On rejette un setup trop large : on ne rapproche jamais artificiellement son stop.
   if (!risk || !Number.isFinite(risk) || (bullish ? sl >= entry : sl <= entry)) return null;
   if (risk/atr > 1.75 || risk/Math.abs(entry) > .035) return null;
   const tps:[number,number,number] = bullish ? [entry+2*risk,entry+4*risk,entry+6*risk] : [entry-2*risk,entry-4*risk,entry-6*risk];
-  const score = Math.min(95, 70 + (z.tf === "W1" ? 10 : z.tf === "D1" ? 7 : 3) + (body >= .55 ? 5 : 0));
-  const sweepText = z.tf === "W1" ? "sweep de liquidité Weekly et H1 confirmé" : "sweep de liquidité H1 confirmé";
-  return {entry:fmt(entry),sl:fmt(sl),tps:tps.map(fmt) as [number,number,number],score,reason:`FVG ${z.tf} ${bullish?"haussier":"baissier"} retesté ; ${sweepText} ; bougie de rejet clôturée. SL derrière la mèche du sweep avec buffer 0,20 ATR H1 ; risque limité à 1,75 ATR. Zone ${fmt(z.low)}–${fmt(z.high)}.`};
+  const score = Math.min(95, 70 + (z.tf === "W1" ? 10 : z.tf === "D1" ? 7 : 3) + conf.bonus);
+  const weekly = z.tf === "W1" ? "sweep Weekly confirmé ; " : "";
+  return {entry:fmt(entry),sl:fmt(sl),tps:tps.map(fmt) as [number,number,number],score,reason:`FVG ${z.tf} ${bullish?"haussier":"baissier"} retesté ; ${weekly}${conf.checks.join(" ; ")} ; entrée sur ${conf.trigger}. SL derrière l'origine du balayage (${fmt(conf.stopExtreme)}) avec buffer 0,20 ATR H1 ; risque limité à 1,75 ATR. Zone ${fmt(z.low)}–${fmt(z.high)}.`};
 }
 async function trackFvg(env: Env, now: number): Promise<void> {
   const rows = (await env.DB.prepare("SELECT id,symbol,direction,entry,stop_loss,tp1,tp2,tp3,tp_reached,created_at,progress_at FROM fvg_signals WHERE outcome='open'").all<Sig>()).results;
@@ -130,7 +119,7 @@ async function scanOne(env: Env, cfg: SymbolCfg, now: number): Promise<void> {
     .filter(z => zoneStillValid(z,w1,b.d1,b.h4))
     .sort((a,b)=>(({W1:3,D1:2,H4:1}[b.tf] as number)-({W1:3,D1:2,H4:1}[a.tf] as number)) || b.formed-a.formed);
   for (const z of zones) {
-    const candidate = buildCandidate(z,b.h1,b.h4,b.d1,w1); if (!candidate) continue;
+    const candidate = buildCandidate(z,b.h1,b.m15,w1,now); if (!candidate) continue;
     const open = await env.DB.prepare("SELECT id FROM fvg_signals WHERE symbol=? AND outcome='open'").bind(cfg.symbol).first();
     if (open) return;
     const id = newId(), created = Math.floor(now/1000);

@@ -125,6 +125,10 @@
   .tfb { padding:7px 16px; font-size:.82rem; }
   .tfb.on { background:linear-gradient(90deg,#1565FF,#1565FF); color:#fff; border-color:transparent; }
   .chart-note { margin-top:8px; font-size:.75rem; color:var(--ink-soft); }
+  .chart-toolbar{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font:600 .7rem JetBrains Mono,monospace;color:var(--ink-soft)}
+  #chart-box{height:clamp(300px,54vw,470px);margin-top:8px;border:1px solid var(--line);background:var(--surface)}
+  .tfb{min-width:54px;font-weight:700}
+  .chart-btn{cursor:pointer}
   .chart-note a { color:var(--violet); }
   .chart-btn { margin-top:12px; background:rgba(255,255,255,.18) !important; color:#fff !important; border:1px solid rgba(255,255,255,.4) !important; }
 
@@ -321,7 +325,8 @@ main.wrap{min-width:0}
 
     <section class="card hidden" id="chart-card">
       <div class="row"><h2 id="chart-title" style="margin:0">Graphique</h2><button class="btn btn-ghost" id="chart-close" style="padding:7px 12px; font-size:.78rem">Fermer</button></div>
-      <div class="tfs"><button class="btn btn-ghost tfb on" data-tf="H1">H1</button><button class="btn btn-ghost tfb" data-tf="H4">H4</button><button class="btn btn-ghost tfb" data-tf="D1">D1</button></div>
+      <div class="tfs" role="group" aria-label="Unité de temps"><button class="btn btn-ghost tfb" data-tf="M15">M15</button><button class="btn btn-ghost tfb on" data-tf="H1">H1</button><button class="btn btn-ghost tfb" data-tf="H4">H4</button><button class="btn btn-ghost tfb" data-tf="D1">D1</button></div>
+      <div class="chart-toolbar"><span id="chart-ohlc">O — · H — · L — · C —</span><span id="chart-bars">— bougies</span></div>
       <div id="chart-box"></div>
       <p id="chart-msg" class="chart-note"></p>
       <p class="chart-note">Graphiques : <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a></p>
@@ -570,6 +575,8 @@ main.wrap{min-width:0}
       }
       const fmtDate = (v) => v ? new Date(v * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "—";
       const fmtPrice = (v) => v == null ? "—" : Number(v).toLocaleString("fr-FR", { maximumFractionDigits: 6 });
+      window.sigs = window.sigs || {};
+      trades.forEach((t) => { window.sigs[t.id] = t; });
       const rows = trades.map((t) => {
         const status = HISTORY_OUT[t.outcome] || String(t.outcome || "TERMINÉ").toUpperCase();
         const cls = t.outcome === "sl" ? "loss" : ["tp1","tp2","tp3"].includes(t.outcome) ? "win" : "";
@@ -578,9 +585,9 @@ main.wrap{min-width:0}
         const stop = t.locked ? "🔒" : fmtPrice(t.stop_loss);
         const reachedTarget = t.tp_reached >= 3 ? t.tp3 : t.tp_reached === 2 ? t.tp2 : t.tp_reached === 1 ? t.tp1 : null;
         const targetPrice = t.locked ? "🔒" : (reachedTarget == null ? "—" : fmtPrice(reachedTarget));
-        return `<tr><td>${esc(fmtDate(t.closed_at || t.created_at))}</td><td><b>${esc(t.symbol)}</b></td><td>${esc(t.direction)}</td><td>${result}</td><td>${esc(levels)}</td><td>${esc(stop)}</td><td>${esc(targetPrice)}</td></tr>`;
+        return `<tr><td>${esc(fmtDate(t.closed_at || t.created_at))}</td><td><b>${esc(t.symbol)}</b></td><td>${esc(t.direction)}</td><td>${result}</td><td>${esc(levels)}</td><td>${esc(stop)}</td><td>${esc(targetPrice)}</td><td>${!t.locked && t.entry != null ? `<button class="btn btn-ghost chart-btn" data-chart="${esc(t.id)}" type="button">Voir</button>` : "—"}</td></tr>`;
       }).join("");
-      target.innerHTML = `<div class="history-table-wrap"><table class="history-table"><thead><tr><th>Clôture</th><th>Marché</th><th>Sens</th><th>Résultat</th><th>Entrée</th><th>SL initial</th><th>Dernier TP</th></tr></thead><tbody>${rows}</tbody></table></div><p class="history-meta">${trades.length} trade(s) terminé(s) · données issues de la base Lucide</p>`;
+      target.innerHTML = `<div class="history-table-wrap"><table class="history-table"><thead><tr><th>Clôture</th><th>Marché</th><th>Sens</th><th>Résultat</th><th>Entrée</th><th>SL initial</th><th>Dernier TP</th><th>Graphique</th></tr></thead><tbody>${rows}</tbody></table></div><p class="history-meta">${trades.length} trade(s) terminé(s) · données issues de la base Lucide</p>`;
     } catch (error) {
       target.innerHTML = `<div class="empty">Historique temporairement indisponible : ${esc(error.message)} <button class="btn btn-ghost" id="retry-history" type="button" style="margin-left:8px">Réessayer</button></div>`;
       const retry = $("#retry-history"); if (retry) retry.addEventListener("click", loadHistory);
@@ -606,53 +613,75 @@ main.wrap{min-width:0}
     historyTab.addEventListener("click", () => activateTradeTab("history"));
   })();
 
-  // ----- Graphique (TradingView Lightweight Charts) : bougies + niveaux Entry / SL / TP -----
-  var chart = null, series = null, lines = [], curSig = null, curTf = "H1";
+  // ----- Graphique professionnel : M15 / H1 / H4 / D1 + niveaux du trade -----
+  var chart = null, series = null, lines = [], curSig = null, curTf = "H1", chartResizeObserver = null;
+  function pricePrecision(symbol) {
+    var pair = String(symbol || "").toUpperCase().replace(/[^A-Z]/g, "");
+    if (pair.includes("JPY")) return 3;
+    if (pair.includes("XAU") || pair.includes("XAG") || pair.includes("BTC") || pair.includes("ETH") || pair.includes("USTECH")) return 2;
+    return 5;
+  }
   function ensureChart() {
     if (chart) return;
+    var dark = document.documentElement.dataset.theme === "dark";
     chart = LightweightCharts.createChart($("#chart-box"), {
       autoSize: true,
-      layout: { background: { color: "transparent" }, textColor: getComputedStyle(document.body).color },
-      grid: { vertLines: { color: "rgba(21,101,255,.08)" }, horzLines: { color: "rgba(21,101,255,.12)" } },
-      rightPriceScale: { borderVisible: false },
-      timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false },
+      layout: { background: { type: "solid", color: dark ? "#11151D" : "#FFFFFF" }, textColor: dark ? "#C7D0DF" : "#475569", fontFamily: "Inter, sans-serif", fontSize: 11 },
+      grid: { vertLines: { color: dark ? "rgba(148,163,184,.08)" : "rgba(71,85,105,.08)" }, horzLines: { color: dark ? "rgba(148,163,184,.10)" : "rgba(71,85,105,.10)" } },
+      rightPriceScale: { borderVisible: false, scaleMargins: { top: .12, bottom: .12 }, entireTextOnly: true },
+      timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 5, barSpacing: 7, minBarSpacing: 2 },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal, vertLine: { color: "rgba(21,101,255,.45)", width: 1, style: 2, labelBackgroundColor: "#1565FF" }, horzLine: { color: "rgba(21,101,255,.45)", width: 1, style: 2, labelBackgroundColor: "#1565FF" } },
+      handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+      handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: true, axisDoubleClickReset: true }
     });
-    series = chart.addCandlestickSeries({
-      upColor: "#16A34A", downColor: "#DC2626", borderVisible: false, wickUpColor: "#16A34A", wickDownColor: "#DC2626",
+    series = chart.addCandlestickSeries({ upColor: "#16A34A", downColor: "#E05260", borderVisible: false, wickUpColor: "#16A34A", wickDownColor: "#E05260", priceLineVisible: true, lastValueVisible: true,
       autoscaleInfoProvider: function (orig) {
         var r = orig(); if (!r || !curSig) return r;
-        var ps = [curSig.entry, curSig.stop_loss, curSig.tp1, curSig.tp2, curSig.tp3].filter(function (x) { return x != null; });
-        if (!ps.length) return r;
+        var ps = [curSig.entry, curSig.stop_loss, curSig.tp1, curSig.tp2, curSig.tp3].filter(function (x) { return x != null && Number.isFinite(Number(x)); }).map(Number);
+        if (!ps.length || !r.priceRange) return r;
         return { priceRange: { minValue: Math.min.apply(null, ps.concat([r.priceRange.minValue])), maxValue: Math.max.apply(null, ps.concat([r.priceRange.maxValue])) }, margins: r.margins };
-      },
+      }
+    });
+    chart.subscribeCrosshairMove(function(param) {
+      var node = $("#chart-ohlc");
+      if (!node) return;
+      var bar = param && param.seriesData ? param.seriesData.get(series) : null;
+      node.textContent = bar ? ["O " + bar.open, "H " + bar.high, "L " + bar.low, "C " + bar.close].join("  ·  ") : "O — · H — · L — · C —";
     });
   }
   async function drawChart() {
-    var msg = $("#chart-msg"); msg.textContent = "Chargement…";
+    var msg = $("#chart-msg"); msg.textContent = "Chargement des bougies clôturées…";
+    $("#chart-bars").textContent = "Chargement…";
     try {
-      var res = await fetch(API_BASE + "/api/candles?symbol=" + encodeURIComponent(curSig.symbol) + "&tf=" + curTf, { headers: { Authorization: "Bearer " + token } });
+      var res = await fetch(API_BASE + "/api/candles?symbol=" + encodeURIComponent(curSig.symbol) + "&tf=" + curTf, { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
       var d = await readApiResponse(res);
+      if (!Array.isArray(d.candles) || !d.candles.length) throw new Error("Aucune bougie " + curTf + " disponible pour cet actif.");
       ensureChart();
+      var precision = pricePrecision(curSig.symbol);
+      series.applyOptions({ priceFormat: { type: "price", precision: precision, minMove: Math.pow(10, -precision) } });
       series.setData(d.candles.map(function (c) { return { time: c[0], open: c[1], high: c[2], low: c[3], close: c[4] }; }));
       lines.forEach(function (l) { series.removePriceLine(l); }); lines = [];
-      [["Entry", curSig.entry, "#1565FF", 0], ["SL", curSig.stop_loss, "#F87171", 2], ["TP1", curSig.tp1, "#4ADE80", 2], ["TP2", curSig.tp2, "#34D399", 2], ["TP3", curSig.tp3, "#10B981", 2]].forEach(function (x) {
-        if (x[1] != null) lines.push(series.createPriceLine({ price: x[1], color: x[2], lineWidth: 2, lineStyle: x[3], axisLabelVisible: true, title: x[0] }));
+      [["Entry", curSig.entry, "#2563EB", 0], ["SL", curSig.stop_loss, "#E05260", 2], ["TP1", curSig.tp1, "#16A34A", 2], ["TP2", curSig.tp2, "#0DAD83", 2], ["TP3", curSig.tp3, "#0F8F72", 2]].forEach(function (x) {
+        if (x[1] != null && Number.isFinite(Number(x[1]))) lines.push(series.createPriceLine({ price: Number(x[1]), color: x[2], lineWidth: 2, lineStyle: x[3], axisLabelVisible: true, title: x[0], lineVisible: true }));
       });
-      var bar = d.candles.filter(function (c) { return c[0] <= curSig.created_at; }).pop(), buy = curSig.direction === "BUY";
-      series.setMarkers(bar ? [{ time: bar[0], position: buy ? "belowBar" : "aboveBar", color: buy ? "#16A34A" : "#DC2626", shape: buy ? "arrowUp" : "arrowDown", text: curSig.direction }] : []);
+      var bar = d.candles.filter(function (c) { return c[0] <= Number(curSig.created_at); }).pop(), buy = curSig.direction === "BUY";
+      series.setMarkers(bar ? [{ time: bar[0], position: buy ? "belowBar" : "aboveBar", color: buy ? "#16A34A" : "#E05260", shape: buy ? "arrowUp" : "arrowDown", text: curSig.direction + " · SIGNAL" }] : []);
       chart.timeScale().fitContent();
-      msg.textContent = "Source : " + d.source + " · bougies clôturées · " + curTf;
-    } catch (e) { msg.textContent = e.message; }
+      $("#chart-bars").textContent = d.candles.length + " bougies";
+      msg.textContent = "Source : " + (d.source || "moteur Lucide") + " · bougies clôturées · " + curTf + " · UTC";
+    } catch (e) { msg.textContent = e.message; $("#chart-bars").textContent = "Données indisponibles"; }
   }
   function openChart(id) {
     var s = (window.sigs || {})[id]; if (!s) return;
-    curSig = s;
+    curSig = s; curTf = "H1";
     $("#chart-title").textContent = s.symbol + " · " + s.direction;
+    document.querySelectorAll(".tfb").forEach(function (b) { b.classList.toggle("on", b.dataset.tf === curTf); });
     $("#chart-card").classList.remove("hidden");
     $("#chart-card").scrollIntoView({ behavior: "smooth", block: "start" });
     drawChart();
   }
   $("#signals-list").addEventListener("click", function (e) { var b = e.target.closest("[data-chart]"); if (b) openChart(b.dataset.chart); });
+  $("#trade-history-content").addEventListener("click", function (e) { var b = e.target.closest("[data-chart]"); if (b) openChart(b.dataset.chart); });
   $("#chart-close").addEventListener("click", function () { $("#chart-card").classList.add("hidden"); });
   document.querySelectorAll(".tfb").forEach(function (b) {
     b.addEventListener("click", function () {
