@@ -63,6 +63,8 @@
   .signal .reason-tag { flex:0 0 auto; min-width:94px; font-size:.62rem; font-weight:800; letter-spacing:.04em; padding:3px 6px; border-radius:5px; background:rgba(255,255,255,.18); }
   .signal details { margin-top:9px; font-size:.74rem; opacity:.9; }
   .signal summary { cursor:pointer; font-weight:700; }
+  .signal .reason-more summary { display:inline-flex; align-items:center; list-style:none; margin-top:10px; }
+  .signal .reason-more summary::-webkit-details-marker { display:none; }
   .signal .reason-full { margin-top:7px; line-height:1.55; white-space:pre-line; overflow-wrap:anywhere; }
   .empty { color:var(--ink-soft); font-size:.88rem; text-align:center; padding:20px 0; }
   .history-table-wrap { overflow-x:auto; margin-top:14px; }
@@ -435,10 +437,11 @@ main.wrap{min-width:0}
     const reasonItems = rawReasoning.split(/\n/).filter(x => x.trim() && !/^DXY OBSERVATION/i.test(x.trim()) && !/^CONFIRMATIONS OBSERVATION/i.test(x.trim()))
       .flatMap(x => x.split(/\s+·\s+/)).map(x => x.trim())
       .filter(x => x && !/^publication par moteur/i.test(x) && !/^avis IA indisponible/i.test(x));
-    const uniqueReasons = [...new Set(reasonItems)].slice(0, 5);
-    const reasoning = uniqueReasons.length ? '<section class="reasoning"><div class="reasoning-title">🔎 POURQUOI CE SETUP ?</div>' +
-      uniqueReasons.map(x => '<div class="reason-item"><span class="reason-tag">' + classifyReason(x) + '</span><span>' + esc(x.length > 180 ? x.slice(0,177) + '…' : x) + '</span></div>').join("") +
-      (rawReasoning ? '<details><summary>Voir le raisonnement complet</summary><div class="reason-full">' + esc(rawReasoning) + '</div></details>' : '') + '</section>' : '';
+    const uniqueReasons = [...new Set(reasonItems)];
+    const previewReasons = uniqueReasons.slice(0, 2);
+    const reasoning = uniqueReasons.length ? '<section class="reasoning"><div class="reasoning-title">🔎 RAISONNEMENT DU SIGNAL</div>' +
+      previewReasons.map(x => '<div class="reason-item"><span class="reason-tag">' + classifyReason(x) + '</span><span>' + esc(x.length > 150 ? x.slice(0,147) + '…' : x) + '</span></div>').join("") +
+      (rawReasoning ? '<details class="reason-more"><summary class="btn btn-ghost">Voir plus</summary><div class="reason-full">' + esc(rawReasoning) + '</div></details>' : '') + '</section>' : '';
     const votes = Array.isArray(s.ai_votes) && s.ai_votes.length ? '<div class="why"><b>🤖 Avis des IA</b></div>' + s.ai_votes.slice(0,2).map((v) => '<div class="why">• <b>' + esc(NAMES[v.provider] || v.provider) + " · " + esc(v.confidence) + " %</b>" + (v.reasoning ? " — " + esc(v.reasoning.slice(0, 150)) : "") + "</div>").join("") : "";
     return '<div class="signal"><div class="top"><span>' + esc(s.symbol) + " · " + esc(when) + (s.source === "ai" ? " · Analyse IA" : "") + "</span><span>Confiance " + esc(s.confidence) + "%</span></div>" +
       '<div class="pair">' + esc(s.direction) + (s.rr_ratio ? " · R/R " + esc(s.rr_ratio) : "") + ' <span style="font-size:.7rem;font-weight:600;background:rgba(255,255,255,.2);padding:3px 9px;border-radius:99px;margin-left:6px">' + esc(OUT[s.outcome] || "En cours") + "</span></div>" +
