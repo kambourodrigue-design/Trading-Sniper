@@ -24,9 +24,15 @@ export function evaluateOutcome(s: Sig, c15: Candle[], now: number, candleMs = 9
       if (next == null || !(buy ? k.h >= next : k.l <= next)) break;
       tp++; progressAt = k.t;
       if (tp === 3) return { tp, outcome: "tp3", at: k.t, progressAt, exitReason: "tp3" };
+      // Une même bougie OHLC ne révèle pas l'ordre exact entre son plus haut et son plus bas.
+      // Après un TP touché, si le nouveau stop suiveur est aussi traversé dans cette bougie,
+      // on retient le scénario prudent : le stop est exécuté avant le TP suivant.
       sl = tp === 1 ? s.entry : (lv[tp - 2] as number);
+      if (buy ? k.l <= sl : k.h >= sl) {
+        return { tp, outcome: `tp${tp}`, at: k.t, progressAt, exitReason: "trailing_sl" };
+      }
     }
   }
-  if (now - s.created_at * 1000 > expiryHours * 3_600_000) return { tp, outcome: tp === 0 ? "expired" : `tp${tp}`, progressAt, exitReason: "expired" };
+  if (now - s.created_at * 1000 > expiryHours * 3_600_000) return { tp, outcome: "expired", progressAt, exitReason: "expired" };
   return { tp, outcome: "open", progressAt };
 }
