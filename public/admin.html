@@ -262,7 +262,7 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))!important}
 
     <section id="ov"><div class="stats" id="stats"></div><div class="card" style="margin-top:16px"><h2>Dernières analyses du moteur</h2><div id="alist"></div></div><div class="card" style="margin-top:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>Historique des signaux rejetés</h2><button class="btn ghost sm" id="rejections-refresh" type="button">Actualiser</button></div><p style="color:var(--soft);font-size:.82rem">Jusqu’à 200 analyses récentes. Le détail indique les conditions Origin non satisfaites et, séparément, la validation anti-faux-mouvements.</p><div id="rejections-list"><p class="empty">Chargement…</p></div></div></section>
 
-    <section id="assets" class="hidden"><div class="card" style="margin-bottom:16px"><h2>Notifications des régimes de marché</h2><p style="color:var(--soft);font-size:.85rem;margin-bottom:12px">Contrôle uniquement les alertes Telegram lors d'un changement de régime. Le détecteur et l'historique des régimes continuent de fonctionner même lorsque les notifications sont désactivées. Aucun effet sur Origin ou Shadow.</p><div id="regime-notification-control"><p class="empty">Chargement du réglage…</p></div></div><div class="card" style="margin-bottom:16px"><h2>Stratégie Swing HTF</h2><p style="color:var(--soft);font-size:.85rem;margin-bottom:12px">Désactiver bloque uniquement les nouveaux signaux Swing HTF. Le suivi des positions virtuelles déjà ouvertes continue. Les autres stratégies restent actives.</p><div id="swing-control"><p class="empty">Chargement du réglage…</p></div></div><div class="card"><h2>Activation / désactivation des actifs</h2><p style="color:var(--soft);font-size:.85rem">Désactiver un actif bloque uniquement les nouvelles analyses et les nouveaux signaux. Le suivi des trades déjà ouverts continue. USTECH est désactivé par défaut pour les tests ; tu peux l’activer ici lorsque tu es prêt.</p><div id="asset-controls"><p class="empty">Chargement des actifs…</p></div></div></section>
+    <section id="assets" class="hidden"><div class="card" style="margin-bottom:16px"><h2>Trading pendant les actualités économiques</h2><p style="color:var(--soft);font-size:.85rem;margin-bottom:12px">Contrôle uniquement le blocage des nouvelles entrées Origin autour des annonces à fort impact. Activé : suspension 45 min avant et 20 min après. Désactivé : Origin peut publier pendant ces fenêtres. Les signaux déjà publiés continuent d’être suivis. Le contexte fondamental reste actif.</p><div id="news-filter-control"><p class="empty">Chargement du réglage…</p></div></div><div class="card" style="margin-bottom:16px"><h2>Origin News Straddle — stratégie indépendante</h2><p style="color:var(--soft);font-size:.85rem;margin-bottom:12px">Prépare des niveaux Buy Stop / Sell Stop autour des annonces économiques à fort impact et envoie les consignes sur Telegram. Mode signaux uniquement : aucun ordre n'est envoyé au courtier. OCO manuel obligatoire. Le suivi M15 propose break-even à +1R puis trailing ATR à partir de +1,5R.</p><div id="news-straddle-control"><p class="empty">Chargement du réglage…</p></div></div><div class="card" style="margin-bottom:16px"><h2>Notifications des régimes de marché</h2><p style="color:var(--soft);font-size:.85rem;margin-bottom:12px">Contrôle uniquement les alertes Telegram lors d'un changement de régime. Le détecteur et l'historique des régimes continuent de fonctionner même lorsque les notifications sont désactivées. Aucun effet sur Origin ou Shadow.</p><div id="regime-notification-control"><p class="empty">Chargement du réglage…</p></div></div><div class="card" style="margin-bottom:16px"><h2>Stratégie Swing HTF</h2><p style="color:var(--soft);font-size:.85rem;margin-bottom:12px">Désactiver bloque uniquement les nouveaux signaux Swing HTF. Le suivi des positions virtuelles déjà ouvertes continue. Les autres stratégies restent actives.</p><div id="swing-control"><p class="empty">Chargement du réglage…</p></div></div><div class="card"><h2>Activation / désactivation des actifs</h2><p style="color:var(--soft);font-size:.85rem">Désactiver un actif bloque uniquement les nouvelles analyses et les nouveaux signaux. Le suivi des trades déjà ouverts continue. USTECH est désactivé par défaut pour les tests ; tu peux l’activer ici lorsque tu es prêt.</p><div id="asset-controls"><p class="empty">Chargement des actifs…</p></div></div></section>
 
     <section id="us" class="hidden">
       <div class="card">
@@ -447,8 +447,34 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))!important}
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
     document.querySelectorAll(".tab").forEach((x) => x.classList.remove("on")); t.classList.add("on");
     ["ov", "us", "sg", "bt", "learn", "assets"].forEach((id) => $("#" + id).classList.toggle("hidden", id !== t.dataset.t));
-    if (t.dataset.t === "ov") loadStats(); if (t.dataset.t === "us") loadUsers(); if (t.dataset.t === "sg") loadSignals(); if (t.dataset.t === "learn") { loadLearning(); loadLearningV2(); } if (t.dataset.t === "assets") { loadAssets(); loadSwingControl(); loadRegimeNotificationControl(); }
+    if (t.dataset.t === "ov") loadStats(); if (t.dataset.t === "us") loadUsers(); if (t.dataset.t === "sg") loadSignals(); if (t.dataset.t === "learn") { loadLearning(); loadLearningV2(); } if (t.dataset.t === "assets") { loadAssets(); loadSwingControl(); loadRegimeNotificationControl(); loadNewsFilterControl(); loadNewsStraddleControl(); }
   }));
+
+  async function loadNewsFilterControl() {
+    const root = $("#news-filter-control");
+    try {
+      const r = await api("/api/admin/news-filter");
+      root.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b>${r.enabled ? "Filtre News ACTIVÉ" : "Filtre News DÉSACTIVÉ"}</b><div style="color:var(--soft);font-size:.8rem">${r.enabled ? `Nouvelles entrées suspendues ${r.beforeMin} min avant et ${r.afterMin} min après les annonces High.` : "Les nouvelles entrées Origin ne sont plus bloquées par la fenêtre horaire des annonces."}</div></div><button class="btn ${r.enabled ? "danger" : ""} sm" type="button" id="news-filter-toggle">${r.enabled ? "Désactiver le filtre News" : "Activer le filtre News"}</button></div>`;
+      $("#news-filter-toggle").onclick = async () => {
+        const enabled = !r.enabled; const b = $("#news-filter-toggle"); b.disabled = true;
+        try { await post("/api/admin/news-filter", { enabled }); flash(enabled ? "Filtre News activé" : "Filtre News désactivé"); await loadNewsFilterControl(); }
+        catch (e) { flash(e.message); b.disabled = false; }
+      };
+    } catch (e) { root.textContent = "Erreur : " + e.message; }
+  }
+
+  async function loadNewsStraddleControl() {
+    const root = $("#news-straddle-control");
+    try {
+      const r = await api("/api/admin/strategies/news-straddle");
+      root.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b>${r.enabled ? "Origin News Straddle ACTIVÉ" : "Origin News Straddle DÉSACTIVÉ"}</b><div style="color:var(--soft);font-size:.8rem">${r.activeSetups} setup(s) en suivi · Telegram uniquement · préparation dans les ${r.lookaheadMinutes} min avant l'annonce.</div></div><button class="btn ${r.enabled ? "danger" : ""} sm" type="button" id="news-straddle-toggle">${r.enabled ? "Désactiver News Straddle" : "Activer News Straddle"}</button></div>`;
+      $("#news-straddle-toggle").onclick = async () => {
+        const enabled = !r.enabled; const b = $("#news-straddle-toggle"); b.disabled = true;
+        try { await post("/api/admin/strategies/news-straddle", { enabled }); flash(enabled ? "Origin News Straddle activé" : "Origin News Straddle désactivé"); await loadNewsStraddleControl(); }
+        catch (e) { flash(e.message); b.disabled = false; }
+      };
+    } catch (e) { root.textContent = "Erreur : " + e.message; }
+  }
 
   async function loadRegimeNotificationControl() {
     const root = $("#regime-notification-control");

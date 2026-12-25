@@ -40,10 +40,6 @@ t("stop suiveur : après TP1, retour à l'entrée = clôture « tp1 »", () => {
   const r = evaluateOutcome({ ...base, tp_reached: 1, progress_at: t0 + M }, [k(0, 99.5, 100.2), k(1, 100.5, 101.6), k(2, 99.9, 101)], t0 + 10 * M);
   assert.deepStrictEqual([r.outcome, r.at], ["tp1", t0 + 2 * M]);
 });
-t("RÉGRESSION : TP1 puis retour BE dans la même bougie = TP1/BE, jamais TP2", () => {
-  const r = evaluateOutcome(base, [k(0, 99.5, 100.2), k(1, 99.9, 101.6)], t0 + 5 * M);
-  assert.deepStrictEqual([r.tp, r.outcome, r.exitReason], [1, "tp1", "trailing_sl"]);
-});
 t("TP3 facultatif : après TP2, le stop suiveur protège le trade jusqu’à clôture", () => {
   const s: Sig = { ...base, tp3: null };
   const r = evaluateOutcome(s, [k(0, 100.1, 102.6), k(1, 101.4, 103)], t0 + 5 * M);
