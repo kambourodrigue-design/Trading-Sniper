@@ -164,7 +164,7 @@ async function bundleFrom(env: Env, symbol: SymbolCfg, src: Src, now: number): P
 }
 
 
-export interface FxUsdRates { USDJPY?: number; USDCAD?: number; USDCHF?: number; GBPUSD?: number; EURUSD?: number }
+export interface FxUsdRates { USDJPY?: number; USDCAD?: number; USDCHF?: number; GBPUSD?: number }
 
 /** Taux de conversion récents nécessaires pour valoriser les pips Forex en USD.
  * Les taux sont mis en cache 5 minutes ; si une source manque, la devise concernée reste non estimée.
@@ -173,7 +173,7 @@ export async function getFxUsdRates(env: Env, now = Date.now()): Promise<FxUsdRa
   const key = "market:fx-usd-conversion:v1";
   const cached = await cacheGet(env, key);
   if (cached) { try { return JSON.parse(cached) as FxUsdRates; } catch { /* cache invalide : recharger */ } }
-  const ids = ["USDJPY", "USDCAD", "USDCHF", "GBPUSD", "EURUSD"] as const;
+  const ids = ["USDJPY", "USDCAD", "USDCHF", "GBPUSD"] as const;
   const entries = await Promise.all(ids.map(async (id) => {
     try {
       const bars = await biquoteCandles({ p: "biquote", market: "forex", id }, "15m", now - 4 * H, now + 15 * 60_000);

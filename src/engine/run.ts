@@ -120,7 +120,7 @@ async function recentLosses(env: Env, symbol: string): Promise<string> {
 const SOLO = " (validé par une seule IA disponible : seuil de confiance relevé)";
 
 // ---------- Analyse d'un actif ----------
-async function analyzeOne(env: Env, s0: SymbolCfg, now: number, cal: { ok: boolean; events: CalEvent[] }): Promise<RunResult | null> {
+async function analyzeOne(env: Env, s0: SymbolCfg, now: number, cal: { ok: boolean; events: CalEvent[] }, newsFilterEnabled = true): Promise<RunResult | null> {
   const s = s0;
   // La dernière bougie H1 clôturée doit être celle de l'heure précédente : son heure d'OUVERTURE a 60 à 119 min d'âge selon la minute courante.
   // (l'ancien seuil de 75 min rejetait toute analyse lancée après la 15e minute de l'heure, ex. « Analyser maintenant »)
@@ -154,8 +154,9 @@ async function analyzeOne(env: Env, s0: SymbolCfg, now: number, cal: { ok: boole
   const combinedBias = Math.max(-1, Math.min(1, 0.5 * inter.bias + 0.5 * fundamental.bias));
   const ctx = {
     inter: combinedBias,
-    // Fail closed : si le calendrier n’est pas disponible, aucun signal automatique n’est publié.
-    newsBlock: cal.ok ? newsBlock(cal.events, s.currencies, now, CFG.newsBeforeMin, CFG.newsAfterMin) : "calendrier économique indisponible : publication suspendue",
+    // Filtre News indépendant, pilotable depuis Admin. Activé : fail-closed si calendrier indisponible.
+    // Désactivé : aucune barrière temporelle News ; le contexte fondamental disponible reste calculé.
+    newsBlock: !newsFilterEnabled ? null : cal.ok ? newsBlock(cal.events, s.currencies, now, CFG.newsBeforeMin, CFG.newsAfterMin) : "calendrier économique indisponible : publication suspendue",
     marketOpen: isMarketOpen(s, now), hasOpen: (open?.n ?? 0) > 0, p: getProfile(env),
   };
   const baseProfile = getProfile(env);
@@ -262,6 +263,8 @@ async function runEngineCore(env: Env, opts: { force?: boolean; symbol?: string 
     return results;
   } // quota de données épuisé // quota de données épuisé
   const cal = await getCalendar(env);
+  // Activé par défaut pour préserver le comportement actuel.
+  const newsFilterEnabled = (await env.CACHE.get("admin:trading:news-filter:enabled").catch(() => null)) !== "false";
 
   const due: Array<{ s: SymbolCfg; last: number }> = [];
   // Les réglages sont écrits dans KV par l'onglet Actifs (admin.ts) : les lire au même endroit.
@@ -292,7 +295,7 @@ async function runEngineCore(env: Env, opts: { force?: boolean; symbol?: string 
   const max = opts.force ? due.length : Number(env.MAX_PER_RUN) || CFG.maxPerRun;
   for (const { s } of due.slice(0, max)) {
     try {
-      const r = await analyzeOne(env, s, now, cal);
+      const r = await analyzeOne(env, s, now, cal, newsFilterEnabled);
       if (r) { results.push(r); if (r.status === "published" || r.status === "ai_signal") changed = true; }
     } catch (e) {
       const msg = String((e as Error).message).slice(0, 300);

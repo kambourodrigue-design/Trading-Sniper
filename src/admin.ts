@@ -65,6 +65,31 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext,
     return json({ ok: true, symbol, enabled: body.enabled });
   }
 
+  // --- Filtre des actualités économiques pour les nouveaux signaux Origin ---
+  if (pathname === "/api/admin/news-filter" && m === "GET") {
+    const raw = await env.CACHE.get("admin:trading:news-filter:enabled");
+    return json({ enabled: raw !== "false", beforeMin: CFG.newsBeforeMin, afterMin: CFG.newsAfterMin });
+  }
+  if (pathname === "/api/admin/news-filter" && m === "POST") {
+    const body = await req.json<{ enabled?: boolean }>();
+    if (typeof body.enabled !== "boolean") return err("Le champ enabled doit être booléen.");
+    await env.CACHE.put("admin:trading:news-filter:enabled", body.enabled ? "true" : "false");
+    return json({ ok: true, enabled: body.enabled, beforeMin: CFG.newsBeforeMin, afterMin: CFG.newsAfterMin });
+  }
+
+  // --- Stratégie indépendante Origin News Straddle (Telegram uniquement) ---
+  if (pathname === "/api/admin/strategies/news-straddle" && m === "GET") {
+    const raw = await env.CACHE.get("admin:strategy:news-straddle:enabled");
+    const active = await env.DB.prepare("SELECT COUNT(*) AS n FROM news_straddle_signals WHERE status IN ('pending','buy','sell')").first<{n:number}>();
+    return json({ enabled: raw === "true", activeSetups: active?.n ?? 0, execution: "telegram_only", lookaheadMinutes: 12, pendingExpiryRule: "fin de la première bougie M15 complète après la news + 5 minutes" });
+  }
+  if (pathname === "/api/admin/strategies/news-straddle" && m === "POST") {
+    const body = await req.json<{ enabled?: boolean }>();
+    if (typeof body.enabled !== "boolean") return err("Le champ enabled doit être booléen.");
+    await env.CACHE.put("admin:strategy:news-straddle:enabled", body.enabled ? "true" : "false");
+    return json({ ok: true, enabled: body.enabled, execution: "telegram_only" });
+  }
+
   // --- Notifications Telegram des changements de régime (KV, sans migration) ---
   if (pathname === "/api/admin/notifications/regime" && m === "GET") {
     const raw = await env.CACHE.get("admin:notifications:regime:enabled");

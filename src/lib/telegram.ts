@@ -202,13 +202,10 @@ export async function outcomeMessage(
   const fmt = (exit: number | null | undefined) => exit == null ? "" : `\n📊 Résultat estimé : <b>${formatMove(s.symbol, s.direction, s.entry, exit, rates)}</b>`;
   if (r.outcome === "sl") return `🛑 ${who} — Stop Loss touché, position clôturée.${fmt(s.stop_loss)}`;
   if (r.outcome === "tp3") return `🏆 ${who} — TP3 atteint ! Objectif final réalisé, trade clôturé.${fmt(s.tp3)}`;
-  if (r.outcome === "expired") return `⏳ ${who} — durée maximale atteinte. ${r.tp > 0 ? `TP${r.tp} atteint(s), puis expiration sans nouveau stop touché` : "Aucun objectif atteint"}. Trade clôturé, résultat classé neutre.`;
+  if (r.outcome === "expired") return `⏳ ${who} — durée maximale atteinte sans TP3 ni SL final ; résultat classé neutre, trade clôturé.`;
   if (r.outcome.startsWith("tp")) {
     const exit = r.tp >= 2 ? s.tp1 : s.entry;
-    const resultText = r.tp === 1
-      ? "TP1 atteint, puis retour au break-even (BE). Trade clôturé sans TP2."
-      : `TP${r.tp} atteint, puis retour sur le stop suiveur placé à TP${r.tp - 1}. Trade clôturé.`;
-    return `🔐 ${who} — ${resultText}${fmt(exit)}`;
+    return `🔐 ${who} — retour sur le stop suiveur après TP${r.tp}. Trade clôturé, gain sécurisé.${fmt(exit)}`;
   }
   if (r.outcome === "open" && r.tp > prevTp) {
     const target = r.tp === 1 ? s.tp1 : r.tp === 2 ? s.tp2 : s.tp3;
