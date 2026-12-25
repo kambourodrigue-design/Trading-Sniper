@@ -2,7 +2,7 @@ import { hashPassword, verifyPassword, newId, createSession, bearerToken, getUse
 import { runAutoSignals } from "./scheduled";
 import { handleAdmin } from "./admin";
 import { CFG, SYMBOLS } from "./engine/config";
-import { getBundle, chartPayload } from "./lib/prices";
+import { getBundle, chartPayload, getFxUsdRates } from "./lib/prices";
 import { ensureSchema } from "./lib/schema";
 import { summarizeCounts } from "./engine/metrics";
 import { sendDailySummary } from "./lib/telegram";
@@ -195,6 +195,59 @@ export default {
         const b = await getBundle(env, cfg, Date.now());
         return json({ symbol, tf, source: b.source, candles: chartPayload(b, tf) });
       } catch (e) { return err(`Données indisponibles : ${(e as Error).message.slice(0, 200)}`, 503); }
+    }
+
+    // --- Résultats financiers estimés à lot fixe 0.01 : uniquement les signaux clôturés ---
+    // Mesure virtuelle des signaux suivis par Lucide, pas un relevé MT5/Exness.
+    if (pathname === "/api/financial-stats" && req.method === "GET") {
+      const lot = 0.01;
+      const [mainRows, fvgRows, correctionRows, fxRates] = await Promise.all([
+        env.DB.prepare("SELECT symbol,entry,stop_loss,outcome,created_at,closed_at FROM signals WHERE user_id IS NULL AND status='published' AND outcome IN ('sl','tp1','tp2','tp3')").all<{symbol:string;entry:number|null;stop_loss:number|null;outcome:string;created_at:number;closed_at:number|null}>(),
+        env.DB.prepare("SELECT symbol,entry,stop_loss,outcome,created_at,closed_at FROM fvg_signals WHERE outcome IN ('sl','tp1','tp2','tp3')").all<{symbol:string;entry:number|null;stop_loss:number|null;outcome:string;created_at:number;closed_at:number|null}>(),
+        env.DB.prepare("SELECT symbol,entry,stop_loss,outcome,created_at,closed_at FROM correction_signals WHERE outcome IN ('sl','tp1','tp2','tp3')").all<{symbol:string;entry:number|null;stop_loss:number|null;outcome:string;created_at:number;closed_at:number|null}>(),
+        getFxUsdRates(env, Date.now()).catch(() => ({} as Awaited<ReturnType<typeof getFxUsdRates>>)),
+      ]);
+      const rows = [...mainRows.results, ...fvgRows.results, ...correctionRows.results]
+        .sort((a,b) => (a.closed_at ?? a.created_at) - (b.closed_at ?? b.created_at));
+      const quoteToUsd = (quote:string):number|null => {
+        if (quote === "USD") return 1;
+        if (quote === "JPY" && fxRates.USDJPY && fxRates.USDJPY > 0) return 1 / fxRates.USDJPY;
+        if (quote === "CAD" && fxRates.USDCAD && fxRates.USDCAD > 0) return 1 / fxRates.USDCAD;
+        if (quote === "CHF" && fxRates.USDCHF && fxRates.USDCHF > 0) return 1 / fxRates.USDCHF;
+        if (quote === "GBP" && fxRates.GBPUSD && fxRates.GBPUSD > 0) return fxRates.GBPUSD;
+        if (quote === "EUR" && fxRates.EURUSD && fxRates.EURUSD > 0) return fxRates.EURUSD;
+        return null;
+      };
+      let totalProfit = 0, totalLoss = 0, equity = 0, peak = 0, maxDrawdown = 0, counted = 0, skipped = 0;
+      for (const trade of rows) {
+        const entry = Number(trade.entry), stop = Number(trade.stop_loss);
+        if (!Number.isFinite(entry) || !Number.isFinite(stop) || entry <= 0 || stop <= 0) { skipped++; continue; }
+        const compact = trade.symbol.toUpperCase().replace(/[^A-Z]/g, "");
+        let unitsPerLot = 0, quote = "";
+        if (compact === "XAUUSD") { unitsPerLot = 100; quote = "USD"; }
+        else if (compact === "BTCUSD" || compact === "ETHUSD") { unitsPerLot = 1; quote = "USD"; }
+        else if (compact.length === 6 && /^[A-Z]{6}$/.test(compact)) { unitsPerLot = 100000; quote = compact.slice(3); }
+        else { skipped++; continue; }
+        const conversion = quoteToUsd(quote);
+        if (conversion == null) { skipped++; continue; }
+        const riskUsd = Math.abs(entry - stop) * unitsPerLot * lot * conversion;
+        const r = trade.outcome === "sl" ? -1 : trade.outcome === "tp2" ? 1.5 : trade.outcome === "tp3" ? 4 : 0;
+        const pnl = riskUsd * r;
+        if (pnl > 0) totalProfit += pnl;
+        if (pnl < 0) totalLoss += -pnl;
+        equity += pnl;
+        peak = Math.max(peak, equity);
+        maxDrawdown = Math.max(maxDrawdown, peak - equity);
+        counted++;
+      }
+      return json({ lot, currency: "USD", total_profit_usd: Math.round(totalProfit * 100) / 100,
+        total_loss_usd: Math.round(totalLoss * 100) / 100,
+        net_profit_usd: Math.round((totalProfit - totalLoss) * 100) / 100,
+        current_drawdown_usd: Math.round((peak - equity) * 100) / 100,
+        max_drawdown_usd: Math.round(maxDrawdown * 100) / 100,
+        trades_counted: counted, trades_skipped: skipped,
+        scope: "Signaux clôturés Origin + FVG HTF Swing + Correction majeure",
+        estimate: true, costs_included: false, updated_at: Math.floor(Date.now()/1000) });
     }
 
     // --- Statistiques réelles (public) : suivi automatique des TP/SL, séparées par origine du signal ---
